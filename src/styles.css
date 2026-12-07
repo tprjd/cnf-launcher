@@ -642,3 +642,7 @@ main[data-tone='dark'] {
     position: static;
   }
 }
+
+.folder-candidate {
+  overflow-wrap: anywhere;
+}

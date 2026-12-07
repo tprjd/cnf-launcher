@@ -202,7 +202,7 @@
                   </button>
                 </li>
                 <li>
-                  <span class="grow"><b>Saves and cache</b><small>Status is unavailable in this build.</small></span>
+                  <span class="grow"><b>CNF version</b><small id="runtime-version">Choose the CNF folder.</small></span>
                 </li>
               </ul>
               <div class="row">
@@ -231,6 +231,12 @@
                   Download CNF
                 </button>
               </div>
+              <ul
+                class="rows"
+                id="folder-candidates"
+                aria-label="Detected folders"
+                hidden
+              ></ul>
             </aside>
           </section>
 
@@ -242,7 +248,7 @@
           >
             <header class="page-head">
               <h1>Settings</h1>
-              <p id="settings-where">Settings changes are unavailable in this build.</p>
+              <p id="settings-where"></p>
               <div class="row">
                 <a
                   class="btn"
@@ -328,34 +334,51 @@
                   </h2>
                   <ul class="rows">
                     <li>
-                      <span class="grow">Console profile</span
-                      ><button
+                      <label
+                        class="grow"
+                        for="console-profile"
+                        >Console profile</label
+                      >
+                      <select
+                        id="console-profile"
                         class="btn"
-                        type="button"
                         disabled
                       >
-                        Series S
-                      </button>
+                        <option value="s">Series S</option>
+                        <option value="x">Series X</option>
+                      </select>
                     </li>
                     <li>
-                      <span class="grow">Frame rate</span
-                      ><button
+                      <label
+                        class="grow"
+                        for="frame-rate"
+                        >Frame rate</label
+                      >
+                      <select
+                        id="frame-rate"
                         class="btn"
-                        type="button"
                         disabled
                       >
-                        60 FPS
-                      </button>
+                        <option value="30">30 FPS</option>
+                        <option value="40">40 FPS</option>
+                        <option value="60">60 FPS</option>
+                      </select>
                     </li>
                     <li>
-                      <span class="grow">Texture memory</span
-                      ><button
-                        class="btn"
-                        type="button"
-                        disabled
+                      <label
+                        class="grow"
+                        for="stream-budget"
+                        >Texture memory (MiB or default)</label
                       >
-                        Automatic
-                      </button>
+                      <input
+                        id="stream-budget"
+                        class="btn"
+                        type="text"
+                        size="9"
+                        pattern="default|[0-9]+"
+                        required
+                        disabled
+                      />
                     </li>
                   </ul>
                 </section>
@@ -371,24 +394,31 @@
                   </h2>
                   <ul class="rows">
                     <li>
-                      <span class="grow">Mouse and keyboard controls</span
-                      ><button
-                        class="btn"
-                        type="button"
-                        disabled
+                      <label
+                        class="grow"
+                        for="keyboard-enabled"
+                        >Mouse and keyboard controls</label
                       >
-                        Off
-                      </button>
+                      <input
+                        id="keyboard-enabled"
+                        type="checkbox"
+                        disabled
+                      />
                     </li>
                     <li>
-                      <span class="grow">Mouse camera</span
-                      ><button
+                      <label
+                        class="grow"
+                        for="mouse-camera"
+                        >Mouse camera</label
+                      >
+                      <select
+                        id="mouse-camera"
                         class="btn"
-                        type="button"
                         disabled
                       >
-                        Direct 1:1
-                      </button>
+                        <option value="direct">Direct 1:1</option>
+                        <option value="stick">Stick emulation</option>
+                      </select>
                     </li>
                   </ul>
                 </section>
@@ -404,14 +434,28 @@
                   </h2>
                   <ul class="rows">
                     <li>
-                      <span class="grow">Skip intro</span
-                      ><button
-                        class="btn"
-                        type="button"
-                        disabled
+                      <label
+                        class="grow"
+                        for="skip-intro"
+                        >Skip intro</label
                       >
-                        On
-                      </button>
+                      <input
+                        id="skip-intro"
+                        type="checkbox"
+                        disabled
+                      />
+                    </li>
+                    <li>
+                      <label
+                        class="grow"
+                        for="auto-backup"
+                        >Back up saves before play</label
+                      >
+                      <input
+                        id="auto-backup"
+                        type="checkbox"
+                        disabled
+                      />
                     </li>
                   </ul>
                 </section>

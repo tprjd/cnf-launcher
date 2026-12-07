@@ -1,12 +1,15 @@
 use std::ffi::OsStr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde::{Deserialize, Serialize};
-use tauri::{State, WebviewWindow};
+use serde::Serialize;
+use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::launch;
+use crate::settings::{self, LauncherError, Settings, SettingsPatch};
+
+pub use crate::settings::FolderKind;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,21 +28,7 @@ impl AppMode {
     }
 }
 
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum FolderKind {
-    Game,
-    Runtime,
-}
-
 impl FolderKind {
-    fn missing_marker(self) -> &'static str {
-        match self {
-            Self::Game => "Choose the game folder with game_scarlett_master.exe in it.",
-            Self::Runtime => "Choose the CNF folder with bin\\larp.exe in it.",
-        }
-    }
-
     fn title(self) -> &'static str {
         match self {
             Self::Game => "Choose the game folder",
@@ -48,18 +37,16 @@ impl FolderKind {
     }
 }
 
-#[derive(Default)]
-struct SelectedFolders {
-    game: Option<PathBuf>,
-    runtime: Option<PathBuf>,
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LauncherState {
     pub mode: AppMode,
     pub game_folder: Option<PathBuf>,
     pub runtime_folder: Option<PathBuf>,
+    pub game_ready: bool,
+    pub runtime_ready: bool,
+    pub runtime_version: Option<String>,
+    pub settings: Settings,
     pub game_session: GameSession,
     pub runtime_operation: RuntimeOperation,
     pub launch_command: Option<String>,
@@ -79,14 +66,24 @@ pub enum RuntimeOperation {
 
 pub struct AppState {
     mode: AppMode,
-    folders: Mutex<SelectedFolders>,
+    settings: Mutex<Settings>,
 }
 
 impl AppState {
     pub fn new(mode: AppMode) -> Self {
         Self {
             mode,
-            folders: Mutex::default(),
+            settings: Mutex::default(),
+        }
+    }
+
+    pub fn with_app_data(mode: AppMode, app_data: &Path) -> Result<Self, LauncherError> {
+        match mode {
+            AppMode::Live => Ok(Self {
+                mode,
+                settings: Mutex::new(settings::load(app_data)?),
+            }),
+            AppMode::Preview => Ok(Self::new(mode)),
         }
     }
 
@@ -97,50 +94,79 @@ impl AppState {
         }
     }
 
-    pub fn launcher_state(&self) -> Result<LauncherState, &'static str> {
-        let folders = self
-            .folders
+    fn settings_guard(&self) -> Result<std::sync::MutexGuard<'_, Settings>, LauncherError> {
+        self.settings
             .lock()
-            .map_err(|_| "Cannot read launcher state.")?;
-        let launch_command = folders
-            .game
+            .map_err(|_| LauncherError("Cannot read launcher settings.".into()))
+    }
+
+    pub fn launcher_state(&self) -> Result<LauncherState, LauncherError> {
+        let settings = self.settings_guard()?;
+        let game_ready = settings
+            .game_folder
             .as_deref()
-            .zip(folders.runtime.as_deref())
+            .is_some_and(|path| FolderKind::Game.is_valid(path));
+        let runtime_ready = settings
+            .runtime_folder
+            .as_deref()
+            .is_some_and(|path| FolderKind::Runtime.is_valid(path));
+        let launch_command = settings
+            .game_folder
+            .as_deref()
+            .zip(settings.runtime_folder.as_deref())
             .and_then(|(game, runtime)| launch::command_display(game, runtime));
 
         Ok(LauncherState {
             mode: self.mode,
-            game_folder: folders.game.clone(),
-            runtime_folder: folders.runtime.clone(),
+            game_folder: settings.game_folder.clone(),
+            runtime_folder: settings.runtime_folder.clone(),
+            game_ready,
+            runtime_ready,
+            runtime_version: settings.runtime_version.clone().filter(|_| runtime_ready),
+            settings: settings.clone(),
             game_session: GameSession::Idle,
             runtime_operation: RuntimeOperation::Idle,
             launch_command,
         })
     }
 
-    pub fn inspect_folder(&self, kind: FolderKind, path: PathBuf) -> Result<(), &'static str> {
-        let marker = match kind {
-            FolderKind::Game => launch::GAME_EXE,
-            FolderKind::Runtime => launch::RUNTIME_EXE,
-        };
-        if !path.is_absolute() || !path.join(marker).is_file() {
-            return Err(kind.missing_marker());
+    pub fn inspect_folder(&self, kind: FolderKind, path: PathBuf) -> Result<(), LauncherError> {
+        kind.validate(&path)?;
+        let mut settings = self.settings_guard()?;
+        if self.mode == AppMode::Preview {
+            match kind {
+                FolderKind::Game => settings.game_folder = Some(path),
+                FolderKind::Runtime => {
+                    let mut preview = Settings::default();
+                    preview.runtime_folder = Some(path);
+                    preview.game_folder = settings.game_folder.clone();
+                    preview.refresh_runtime()?;
+                    preview.game_folder.clone_from(&settings.game_folder);
+                    *settings = preview;
+                }
+            }
+        } else {
+            let mut patch = SettingsPatch::default();
+            match kind {
+                FolderKind::Game => patch.game_folder = Some(path),
+                FolderKind::Runtime => patch.runtime_folder = Some(path),
+            }
+            *settings = settings::save_patch(&settings, patch)?;
         }
+        Ok(())
+    }
 
-        let mut folders = self
-            .folders
-            .lock()
-            .map_err(|_| "Cannot update launcher state.")?;
-        match kind {
-            FolderKind::Game => folders.game = Some(path),
-            FolderKind::Runtime => folders.runtime = Some(path),
-        }
+    pub fn update_settings(&self, patch: SettingsPatch) -> Result<(), LauncherError> {
+        self.require_live()
+            .map_err(|error| LauncherError(error.into()))?;
+        let mut settings = self.settings_guard()?;
+        *settings = settings::save_patch(&settings, patch)?;
         Ok(())
     }
 }
 
 #[tauri::command]
-pub fn launcher_state(state: State<AppState>) -> Result<LauncherState, &'static str> {
+pub fn launcher_state(state: State<AppState>) -> Result<LauncherState, LauncherError> {
     state.launcher_state()
 }
 
@@ -149,7 +175,7 @@ pub async fn browse_folder(
     window: WebviewWindow,
     state: State<'_, AppState>,
     kind: FolderKind,
-) -> Result<LauncherState, &'static str> {
+) -> Result<LauncherState, LauncherError> {
     let path = tauri::async_runtime::spawn_blocking(move || {
         window
             .dialog()
@@ -159,11 +185,76 @@ pub async fn browse_folder(
             .blocking_pick_folder()
     })
     .await
-    .map_err(|_| "Cannot open the folder picker.")?;
+    .map_err(|_| LauncherError("Cannot open the folder picker.".into()))?;
 
     if let Some(path) = path {
-        let path = path.into_path().map_err(|_| "Choose a local folder.")?;
+        let path = path
+            .into_path()
+            .map_err(|_| LauncherError("Choose a local folder.".into()))?;
         state.inspect_folder(kind, path)?;
     }
+    state.launcher_state()
+}
+
+#[tauri::command]
+pub async fn discover_folders(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    kind: FolderKind,
+) -> Result<Vec<PathBuf>, LauncherError> {
+    let mut roots = Vec::new();
+    let selected = state.launcher_state()?;
+    for folder in [selected.runtime_folder, selected.game_folder]
+        .into_iter()
+        .flatten()
+    {
+        if let Some(parent) = folder.parent() {
+            roots.push(parent.to_path_buf());
+        }
+        roots.push(folder);
+    }
+    let paths = window.path();
+    if let Ok(home) = paths.home_dir() {
+        roots.push(home.join("Larp"));
+        roots.push(home);
+    }
+    for path in [
+        paths.desktop_dir(),
+        paths.download_dir(),
+        paths.document_dir(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        roots.push(path);
+    }
+    if let Ok(local_data) = paths.local_data_dir() {
+        roots.push(local_data.join("CNF-Larp"));
+    }
+    #[cfg(windows)]
+    for drive in 'C'..='Z' {
+        roots.push(PathBuf::from(format!("{drive}:\\Games")));
+    }
+    tauri::async_runtime::spawn_blocking(move || settings::discover(kind, &roots))
+        .await
+        .map_err(|_| LauncherError("Cannot finish searching for folders.".into()))
+}
+
+#[tauri::command]
+pub fn select_folder(
+    state: State<AppState>,
+    kind: FolderKind,
+    path: PathBuf,
+) -> Result<LauncherState, LauncherError> {
+    state.inspect_folder(kind, path)?;
+    state.launcher_state()
+}
+
+#[tauri::command]
+pub fn update_settings(
+    state: State<AppState>,
+    patch: SettingsPatch,
+) -> Result<LauncherState, LauncherError> {
+    state.update_settings(patch)?;
     state.launcher_state()
 }

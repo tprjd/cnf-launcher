@@ -1,20 +1,37 @@
 pub mod app;
 pub mod launch;
+pub mod settings;
+
+use std::path::PathBuf;
 
 use app::{AppMode, AppState};
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub fn run() {
     let mode = AppMode::from_args(std::env::args_os().skip(1));
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState::new(mode))
         .invoke_handler(tauri::generate_handler![
             app::launcher_state,
-            app::browse_folder
+            app::browse_folder,
+            app::discover_folders,
+            app::select_folder,
+            app::update_settings
         ])
         .setup(move |app| {
+            let state = match mode {
+                AppMode::Live => {
+                    let app_data = std::env::var_os("APPDATA")
+                        .map(PathBuf::from)
+                        .filter(|path| path.is_absolute())
+                        .map(Ok)
+                        .unwrap_or_else(|| app.path().config_dir())?;
+                    AppState::with_app_data(mode, &app_data.join("CNFLauncher"))?
+                }
+                AppMode::Preview => AppState::new(mode),
+            };
+            app.manage(state);
             let (label, title) = match mode {
                 AppMode::Live => ("main", "CNF Launcher"),
                 AppMode::Preview => ("preview", "CNF Launcher — Preview"),

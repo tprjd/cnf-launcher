@@ -16,7 +16,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --workspace
 npm run tauri dev
 ```
 
-Open Play and check the Setup card. Open Settings and then Profiles. Open Play again. Check that Play, installation, settings changes, and profile and save actions are disabled in this build.
+Open Play and check the Setup card. Open Settings and then Profiles. Open Play again. Check that Play, installation, and profile and save actions are disabled in this build.
 
 ## Read-only preview
 
