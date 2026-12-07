@@ -14,6 +14,7 @@ use crate::session::SessionManager;
 use crate::settings::{FolderKind, is_link, runtime_version};
 
 const TRANSACTION: &str = ".cnf-runtime-recovery";
+const CLEANUP_RECORD: &str = ".cnf-runtime-cleanup.json";
 
 impl From<io::Error> for LauncherError {
     fn from(error: io::Error) -> Self {
@@ -55,6 +56,7 @@ fn validate_name(name: &str) -> Result<(), LauncherError> {
                 .chars()
                 .any(|ch| ch.is_control() || r#"\:*?"<>|~"#.contains(ch))
             || upper == TRANSACTION.to_ascii_uppercase()
+            || upper == CLEANUP_RECORD.to_ascii_uppercase()
             || device
         {
             return Err(format!("Unsafe Windows package path: {name}").into());
@@ -300,12 +302,14 @@ fn regular_file(path: &Path) -> Result<bool, LauncherError> {
 }
 
 pub fn recovery_required(runtime: &Path) -> Result<bool, LauncherError> {
-    let record = runtime.join(TRANSACTION);
-    match fs::symlink_metadata(&record) {
-        Ok(_) => check_directory(&record),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error.into()),
+    for name in [TRANSACTION, CLEANUP_RECORD] {
+        match fs::symlink_metadata(runtime.join(name)) {
+            Ok(_) => return Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
     }
+    Ok(false)
 }
 
 fn digest(path: &Path) -> Result<String, LauncherError> {
@@ -438,7 +442,7 @@ fn update(
     // A durable rename of the journal is the commit point. Recovery then only removes the transaction.
     move_entry(
         &transaction.join("undo.json"),
-        &transaction.join("committed.json"),
+        &runtime.join(CLEANUP_RECORD),
         false,
     )?;
     progress(InstallProgress {
@@ -446,18 +450,29 @@ fn update(
         completed: undo.files.len(),
         total: undo.files.len(),
     });
-    cleanup(runtime, sessions)
+    cleanup(runtime, sessions, || {
+        progress(InstallProgress {
+            phase: "cleaning",
+            completed: undo.files.len(),
+            total: undo.files.len(),
+        })
+    })
 }
 
-fn cleanup(runtime: &Path, sessions: &SessionManager) -> Result<(), LauncherError> {
-    let trash = tempdir_in(runtime.parent().ok_or("Missing runtime parent folder.")?)?;
+fn cleanup(
+    runtime: &Path,
+    sessions: &SessionManager,
+    removed: impl FnOnce(),
+) -> Result<(), LauncherError> {
+    // The record is outside the tree being removed. A failed or interrupted delete can resume.
+    let transaction = runtime.join(TRANSACTION);
+    if check_directory(&transaction)? {
+        sessions.require_idle(runtime)?;
+        fs::remove_dir_all(&transaction)?;
+    }
+    removed();
     sessions.require_idle(runtime)?;
-    move_entry(
-        &runtime.join(TRANSACTION),
-        &trash.path().join("completed"),
-        false,
-    )?;
-    trash.close()?;
+    fs::remove_file(runtime.join(CLEANUP_RECORD))?;
     Ok(())
 }
 
@@ -476,12 +491,13 @@ pub fn recover(runtime: &Path, sessions: &SessionManager) -> Result<RecoveryStat
         return Ok(RecoveryState::Deferred);
     }
     let transaction = runtime.join(TRANSACTION);
-    let committed = regular_file(&transaction.join("committed.json"))?;
-    let record = transaction.join(if committed {
-        "committed.json"
+    let cleanup_record = runtime.join(CLEANUP_RECORD);
+    let committed = regular_file(&cleanup_record)?;
+    let record = if committed {
+        cleanup_record.clone()
     } else {
-        "undo.json"
-    });
+        transaction.join("undo.json")
+    };
     if !regular_file(&record)? {
         return Err("The update recovery record is missing.".into());
     }
@@ -547,8 +563,10 @@ pub fn recover(runtime: &Path, sessions: &SessionManager) -> Result<RecoveryStat
             }
         }
         FolderKind::Runtime.validate(runtime)?;
+        sessions.require_idle(runtime)?;
+        move_entry(&record, &cleanup_record, false)?;
     }
-    cleanup(runtime, sessions)?;
+    cleanup(runtime, sessions, || {})?;
     Ok(RecoveryState::Recovered)
 }
 

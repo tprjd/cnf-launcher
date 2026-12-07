@@ -342,38 +342,40 @@ fn full_install_rejects_ambiguous_destination() {
 #[test]
 fn committed_update_finishes_cleanup_at_startup() {
     use cnf_launcher::app::{AppMode, AppState, FolderKind, RuntimeOperation};
-    let temp = tempfile::tempdir().unwrap();
-    let runtime = temp.path().join("runtime");
-    fs::create_dir_all(runtime.join("bin")).unwrap();
-    fs::write(runtime.join("bin/larp.exe"), b"before").unwrap();
-    fs::write(runtime.join("BUILD.txt"), b"CNF v1.0.0").unwrap();
-    let app_dir = temp.path().join("app");
-    let app = AppState::with_app_data(AppMode::Live, &app_dir).unwrap();
-    app.inspect_folder(FolderKind::Runtime, runtime.clone())
-        .unwrap();
-    let update = package(temp.path(), PackageKind::Update, FILES);
-    assert!(
-        std::panic::catch_unwind(|| install::apply_with_progress(
-            &runtime,
-            &update,
-            &SessionManager::default(),
-            |event| {
-                if event.phase == "committed" {
-                    panic!("fixture interruption after durable commit")
+    for phase in ["committed", "cleaning"] {
+        let temp = tempfile::tempdir().unwrap();
+        let runtime = temp.path().join("runtime");
+        fs::create_dir_all(runtime.join("bin")).unwrap();
+        fs::write(runtime.join("bin/larp.exe"), b"before").unwrap();
+        fs::write(runtime.join("BUILD.txt"), b"CNF v1.0.0").unwrap();
+        let app_dir = temp.path().join("app");
+        let app = AppState::with_app_data(AppMode::Live, &app_dir).unwrap();
+        app.inspect_folder(FolderKind::Runtime, runtime.clone())
+            .unwrap();
+        let update = package(temp.path(), PackageKind::Update, FILES);
+        assert!(
+            std::panic::catch_unwind(|| install::apply_with_progress(
+                &runtime,
+                &update,
+                &SessionManager::default(),
+                |event| {
+                    if event.phase == phase {
+                        panic!("fixture interruption after durable commit")
+                    }
                 }
-            }
-        ))
-        .is_err()
-    );
-    assert!(install::recovery_required(&runtime).unwrap());
-    let reopened = AppState::with_app_data(AppMode::Live, &app_dir).unwrap();
-    assert_eq!(
-        reopened.launcher_state().unwrap().runtime_operation,
-        RuntimeOperation::Idle
-    );
-    assert_eq!(fs::read(runtime.join("bin/larp.exe")).unwrap(), b"fixture");
-    assert_eq!(fs::read(runtime.join("BUILD.txt")).unwrap(), b"CNF v2.0.0");
-    assert_eq!(fs::read_dir(runtime).unwrap().count(), 2);
+            ))
+            .is_err()
+        );
+        assert!(install::recovery_required(&runtime).unwrap());
+        let reopened = AppState::with_app_data(AppMode::Live, &app_dir).unwrap();
+        assert_eq!(
+            reopened.launcher_state().unwrap().runtime_operation,
+            RuntimeOperation::Idle
+        );
+        assert_eq!(fs::read(runtime.join("bin/larp.exe")).unwrap(), b"fixture");
+        assert_eq!(fs::read(runtime.join("BUILD.txt")).unwrap(), b"CNF v2.0.0");
+        assert_eq!(fs::read_dir(runtime).unwrap().count(), 2);
+    }
 }
 
 #[test]
