@@ -8,6 +8,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 /** @typedef {{gameSession: SessionStatus, sessionId: number | null, error: string | null, log: string, runtimeFolder: string | null, runtimeOperation: RuntimeOperation}} SessionView */
 /** @typedef {{id: string, name: string, avatar: string}} PlayerProfile */
 /** @typedef {'default' | 'jason' | 'lucia'} AvatarPreset */
+/** @typedef {'present' | 'missing' | 'unavailable'} DirectoryStatus */
 /** @typedef {{id: string, kind: 'auto' | 'manual' | 'pre-restore', stamp: string, archived: boolean}} SaveSnapshot */
 /** @typedef {{background: string | null, avatars: [string, string][]}} SavedPictures */
 
@@ -31,6 +32,8 @@ import { Channel, invoke } from '@tauri-apps/api/core';
  *   gameReady: boolean,
  *   runtimeReady: boolean,
  *   runtimeVersion: string | null,
+ *   profileDataStatus: DirectoryStatus,
+ *   runtimeCacheStatus: DirectoryStatus,
  *   settings: EditableSettings & {activeProfile: string, profiles: PlayerProfile[], background: string},
  *   gameSession: SessionStatus,
  *   hasPreviousGraphics: boolean,

@@ -64,6 +64,11 @@ fn owned_tree_survives_root_exit_and_logs_until_confirmed_stop() {
         fs::create_dir_all(data.join(part)).unwrap();
         fs::write(data.join(part).join("before"), part).unwrap();
     }
+    fs::write(
+        runtime.join("options.ini"),
+        "frame_rate=40\nstream_budget=3000\n",
+    )
+    .unwrap();
     state.play().unwrap();
     let root = process(runtime.join("root.pid"));
     let child = process(runtime.join("child.pid"));
@@ -72,6 +77,11 @@ fn owned_tree_survives_root_exit_and_logs_until_confirmed_stop() {
     let id = view.session_id.unwrap();
     assert!(state.stop(false, id).is_err());
     assert!(state.stop(true, id + 1).is_err());
+    assert!(
+        fs::read_to_string(runtime.join("args.txt"))
+            .unwrap()
+            .contains("--stream-budget\n3000\n")
+    );
     let snapshots = runtime.join("save-snapshots/default");
     let snapshot = fs::read_dir(snapshots)
         .unwrap()
@@ -156,7 +166,9 @@ fn external_session_blocks_conflicts_only_for_its_runtime() {
     assert!(state.stop(true, 1).is_err());
     assert!(
         state
-            .with_idle_runtime::<()>(&runtime, |_| panic!("runtime write ran"))
+            .with_idle_runtime::<(), cnf_launcher::settings::LauncherError>(&runtime, |_| panic!(
+                "runtime write ran"
+            ))
             .is_err()
     );
     assert!(

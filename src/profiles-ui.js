@@ -326,7 +326,8 @@ export function setupProfiles({ element, getState, setState, runAction, showStat
     hint.hidden = true;
     if (state?.mode !== 'live' || !state.runtimeReady) {
       renderSnapshots([]);
-      hint.textContent = state?.mode === 'preview' ? 'Save tools are unavailable in preview.' : 'Choose the CNF folder to manage saves.';
+      hint.textContent =
+        state?.mode === 'preview' ? 'Save tools are unavailable in preview.' : 'Choose the runtime folder to manage saves.';
       hint.hidden = false;
       return;
     }
@@ -348,7 +349,14 @@ export function setupProfiles({ element, getState, setState, runAction, showStat
   function render(state) {
     renderProfiles(state);
     element('background-clear').hidden = !state.settings.background;
-    const nextSnapshotKey = JSON.stringify([state.mode, state.runtimeFolder, state.runtimeReady, state.settings.activeProfile]);
+    const nextSnapshotKey = JSON.stringify([
+      state.mode,
+      state.runtimeFolder,
+      state.runtimeReady,
+      state.settings.activeProfile,
+      state.gameSession,
+      state.sessionId,
+    ]);
     if (nextSnapshotKey !== snapshotKey) {
       snapshotKey = nextSnapshotKey;
       renderSnapshots([]);

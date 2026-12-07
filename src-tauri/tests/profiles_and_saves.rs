@@ -110,3 +110,33 @@ fn restore_failure_recovers_save_pair() -> Result<(), Box<dyn std::error::Error>
     assert_eq!(read_pair(&live)?, ("older".into(), "older".into()));
     Ok(())
 }
+
+#[test]
+fn recreated_player_profile_cannot_inherit_retained_save_snapshots()
+-> Result<(), Box<dyn std::error::Error>> {
+    use cnf_launcher::app::{AppMode, AppState, FolderKind, profile_actions::ProfileAction};
+    let fixture = tempfile::tempdir()?;
+    let runtime = fixture.path().join("runtime");
+    fs::create_dir_all(runtime.join("bin"))?;
+    fs::write(runtime.join("bin/larp.exe"), b"fixture")?;
+    let app = AppState::with_app_data(AppMode::Live, &fixture.path().join("app"))?;
+    app.inspect_folder(FolderKind::Runtime, runtime.clone())?;
+    app.change_profile(ProfileAction::Create {
+        name: "Guest".into(),
+    })?;
+    let settings = app.launcher_state()?.settings;
+    let data = profiles::checked_data_dir(&settings)?;
+    let root = profiles::snapshot_root(&settings)?;
+    write_pair(&data.join("7952987A"), "original guest")?;
+    let id = saves::snapshot(&data, &root, SnapshotKind::Manual)?;
+    app.change_profile(ProfileAction::Remove {
+        id: settings.active_profile,
+    })?;
+    app.change_profile(ProfileAction::Create {
+        name: "Guest".into(),
+    })?;
+    let new = app.launcher_state()?.settings;
+    assert!(saves::list(&profiles::snapshot_root(&new)?)?.is_empty());
+    assert_eq!(read_pair(&root.join(id))?.0, "original guest");
+    Ok(())
+}

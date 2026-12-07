@@ -1,0 +1,22 @@
+{
+  "id": 471811611,
+  "tag_name": "v1.2.3",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+    {
+      "id": 843863390,
+      "name": "larp-v1.2.3-windows-FULL.zip",
+      "size": 133626261,
+      "browser_download_url": "https://github.com/larpcity/larp/releases/download/v1.2.3/larp-v1.2.3-windows-FULL.zip",
+      "digest": "sha256:fe327978f17801c4fb8e0afb344db21d95fe9382c462578db70c8adf6fd37449"
+    },
+    {
+      "id": 843863411,
+      "name": "larp-v1.2.3-windows-UPDATE.zip",
+      "size": 17741647,
+      "browser_download_url": "https://github.com/larpcity/larp/releases/download/v1.2.3/larp-v1.2.3-windows-UPDATE.zip",
+      "digest": "sha256:ff6b23208ea651117d78908fa6c2b6804b7bf2022fe4de68cdccba21e6179aca"
+    }
+  ]
+}

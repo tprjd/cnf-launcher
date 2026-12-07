@@ -222,7 +222,7 @@ pub async fn install_runtime_package(
     handle: tauri::AppHandle,
     destination: Option<PathBuf>,
     progress: Channel<install::InstallProgress>,
-) -> Result<crate::app::LauncherState, LauncherError> {
+) -> Result<crate::app::LauncherState, install::InstallError> {
     tauri::async_runtime::spawn_blocking(move || {
         let app = handle.state::<AppState>();
         app.require_live()?;
@@ -272,8 +272,8 @@ pub async fn install_runtime_package(
             }
             Err(error) => {
                 state.status = PackageStatus::Verified;
-                state.error = Some(error.0.clone());
-                if error.0.starts_with("Cannot verify the staged CNF package.") {
+                state.error = Some(error.message.clone());
+                if error.code == install::InstallErrorCode::UnverifiedArchive {
                     state.status = PackageStatus::Failed;
                     state.verified = None;
                 }

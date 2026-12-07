@@ -245,21 +245,29 @@
                 </li>
                 <li>
                   <span class="grow">
-                    <b>CNF folder</b>
+                    <b>Runtime folder</b>
                     <small data-folder-label="runtime">Choose the folder with bin\larp.exe in it.</small>
                   </span>
                   <button
                     class="btn"
                     type="button"
                     data-browse="runtime"
-                    aria-label="Browse for the CNF folder"
+                    aria-label="Browse for the runtime folder"
                     disabled
                   >
                     Browse
                   </button>
                 </li>
                 <li>
-                  <span class="grow"><b>CNF version</b><small id="runtime-version">Choose the CNF folder.</small></span>
+                  <span class="grow"><b>CNF runtime version</b><small id="runtime-version">Choose the runtime folder.</small></span>
+                </li>
+                <li>
+                  <span class="grow"
+                    ><b>Player profile save data</b><small id="profile-data-status">Choose the runtime folder.</small></span
+                  >
+                </li>
+                <li>
+                  <span class="grow"><b>Runtime cache</b><small id="runtime-cache-status">Choose the runtime folder.</small></span>
                 </li>
               </ul>
               <div class="row">
@@ -400,12 +408,12 @@
                       </button>
                     </li>
                     <li>
-                      <span class="grow"><b>CNF folder</b><small data-folder-label="runtime">No folder selected</small></span>
+                      <span class="grow"><b>Runtime folder</b><small data-folder-label="runtime">No folder selected</small></span>
                       <button
                         class="btn"
                         type="button"
                         data-browse="runtime"
-                        aria-label="Browse for the CNF folder"
+                        aria-label="Browse for the runtime folder"
                         disabled
                       >
                         Browse
@@ -636,7 +644,7 @@
                   class="cmd"
                   id="cmd"
                 >
-Choose a game folder and CNF folder to see the command.</pre>
+Choose a game folder and runtime folder to see the command.</pre>
                 <button
                   class="btn"
                   id="cmd-copy"
