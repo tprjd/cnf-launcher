@@ -1,0 +1,25 @@
+{
+  "name": "cnf-launcher",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.13.0",
+  "engines": {
+    "node": "24.16.0",
+    "npm": "11.13.0"
+  },
+  "scripts": {
+    "check": "tsc --noEmit --project tsconfig.json",
+    "format": "prettier --write \"**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,css,html,json}\"",
+    "format:check": "prettier --check \"**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,css,html,json}\"",
+    "lint": "eslint . --max-warnings 0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.15.0",
+    "eslint-config-prettier": "10.1.8",
+    "globals": "17.13.0",
+    "prettier": "3.9.10",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.73.0"
+  }
+}
