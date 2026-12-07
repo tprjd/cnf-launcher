@@ -287,6 +287,7 @@ fn settings_from_json(
         settings.profiles = profiles
             .iter()
             .filter_map(|value| serde_json::from_value::<PlayerProfile>(value.clone()).ok())
+            .filter(|profile| crate::profiles::valid_id(&profile.id))
             .collect();
         if !settings
             .profiles
@@ -301,11 +302,23 @@ fn settings_from_json(
     {
         settings.active_profile = active.to_owned();
     }
+    if let Some(avatar) = json.get("avatar").and_then(Value::as_str)
+        && let Some(profile) = settings
+            .profiles
+            .iter_mut()
+            .find(|profile| profile.id == settings.active_profile)
+    {
+        profile.avatar = avatar.trim().to_owned();
+    }
     settings.refresh_runtime()?;
     Ok(settings)
 }
 
 impl Settings {
+    pub(crate) fn app_data(&self) -> Option<&Path> {
+        self.app_data.as_deref()
+    }
+
     pub fn refresh_runtime(&mut self) -> Result<(), LauncherError> {
         self.runtime_version = None;
         let Some(runtime) = self
@@ -399,7 +412,7 @@ fn set_ini_value(bytes: &mut Vec<u8>, key: &str, value: &str) {
     }
 }
 
-pub fn save_patch(current: &Settings, patch: SettingsPatch) -> Result<Settings, LauncherError> {
+pub fn save_patch(current: &Settings, mut patch: SettingsPatch) -> Result<Settings, LauncherError> {
     let app_data = current.app_data.as_ref().ok_or_else(|| {
         LauncherError("Settings changes are unavailable without a launcher data folder.".into())
     })?;
@@ -436,6 +449,13 @@ pub fn save_patch(current: &Settings, patch: SettingsPatch) -> Result<Settings, 
     if let Some(runtime) = patch.runtime_folder {
         FolderKind::Runtime.validate(&runtime)?;
         json.insert("larp_dir".into(), json!(runtime));
+    }
+    if (patch.profiles.is_some() || patch.active_profile.is_some())
+        && json.remove("avatar").is_some()
+    {
+        patch
+            .profiles
+            .get_or_insert_with(|| current.profiles.clone());
     }
     for (key, value) in [
         ("profile", patch.profile.map(|value| json!(value))),
@@ -642,7 +662,7 @@ fn restore(
     Ok(())
 }
 
-pub(super) fn is_link(metadata: &fs::Metadata) -> bool {
+pub(crate) fn is_link(metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

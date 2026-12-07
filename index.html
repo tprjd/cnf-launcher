@@ -53,6 +53,12 @@
         id="main"
         data-page="play"
       >
+        <img
+          class="play-background"
+          id="play-background"
+          alt=""
+          hidden
+        />
         <header class="top">
           <nav
             aria-label="Sections"
@@ -65,13 +71,27 @@
             >
             <a href="#settings">Settings</a>
           </nav>
-          <a
-            class="avatar pmono"
-            href="#profiles"
-            aria-label="Profiles"
-            title="Profiles"
-            >P</a
+          <details
+            class="profile-switcher"
+            id="profile-switcher"
           >
+            <summary
+              class="avatar pmono"
+              id="active-profile"
+              aria-label="Switch player profile"
+              title="Switch player profile"
+            >
+              P
+            </summary>
+            <div class="menu">
+              <div id="profile-choices"></div>
+              <a
+                class="btn quiet"
+                href="#profiles"
+                >Manage profiles</a
+              >
+            </div>
+          </details>
         </header>
 
         <div
@@ -471,10 +491,22 @@
                   </h2>
                   <ul class="rows">
                     <li>
-                      <span class="grow">Background picture</span
-                      ><button
+                      <span class="grow">Background picture</span>
+                      <button
+                        class="btn quiet"
+                        type="button"
+                        id="background-clear"
+                        data-picture-action
+                        disabled
+                        hidden
+                      >
+                        Use default
+                      </button>
+                      <button
                         class="btn"
                         type="button"
+                        id="background-browse"
+                        data-picture-action
                         disabled
                       >
                         Browse
@@ -555,12 +587,15 @@ Choose a game folder and CNF folder to see the command.</pre>
                     type="text"
                     id="profile-name"
                     placeholder="New profile name"
+                    maxlength="80"
+                    data-profile-action
                     disabled
                   />
                   <button
                     class="btn"
                     type="button"
                     id="profile-create"
+                    data-profile-action
                     disabled
                   >
                     Create profile
@@ -577,6 +612,11 @@ Choose a game folder and CNF folder to see the command.</pre>
                 >
                   Saves
                 </h2>
+                <p
+                  id="snapshot-help"
+                  class="sample"
+                  hidden
+                ></p>
                 <ul
                   class="rows"
                   id="snapshot-rows"
@@ -588,6 +628,7 @@ Choose a game folder and CNF folder to see the command.</pre>
                     class="btn"
                     type="button"
                     id="backup-btn"
+                    data-save-action
                     disabled
                   >
                     Back up saves now
@@ -596,6 +637,91 @@ Choose a game folder and CNF folder to see the command.</pre>
               </section>
             </div>
           </section>
+
+          <dialog
+            id="profile-confirm"
+            aria-labelledby="profile-confirm-title"
+            aria-describedby="profile-confirm-text"
+          >
+            <form method="dialog">
+              <h2 id="profile-confirm-title"></h2>
+              <p id="profile-confirm-text"></p>
+              <div class="row">
+                <button
+                  class="btn"
+                  value="cancel"
+                  autofocus
+                >
+                  Cancel
+                </button>
+                <button
+                  class="btn light"
+                  value="confirm"
+                  id="profile-confirm-accept"
+                >
+                  Confirm
+                </button>
+              </div>
+            </form>
+          </dialog>
+
+          <dialog
+            id="picture-crop"
+            aria-labelledby="picture-crop-title"
+          >
+            <form method="dialog">
+              <h2 id="picture-crop-title">Crop profile picture</h2>
+              <canvas
+                id="crop-preview"
+                width="256"
+                height="256"
+                aria-label="Cropped picture preview"
+              ></canvas>
+              <label
+                >Zoom
+                <input
+                  id="crop-zoom"
+                  type="range"
+                  min="1"
+                  max="4"
+                  step="0.05"
+                  value="1"
+              /></label>
+              <label
+                >Horizontal position
+                <input
+                  id="crop-x"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="50"
+              /></label>
+              <label
+                >Vertical position
+                <input
+                  id="crop-y"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="50"
+              /></label>
+              <div class="row">
+                <button
+                  class="btn"
+                  value="cancel"
+                  autofocus
+                >
+                  Cancel
+                </button>
+                <button
+                  class="btn light"
+                  value="confirm"
+                >
+                  Save picture
+                </button>
+              </div>
+            </form>
+          </dialog>
 
           <section
             class="page"

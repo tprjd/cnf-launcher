@@ -3,6 +3,10 @@
 import { invoke } from '@tauri-apps/api/core';
 
 /** @typedef {'game' | 'runtime'} FolderKind */
+/** @typedef {{id: string, name: string, avatar: string}} PlayerProfile */
+/** @typedef {'default' | 'jason' | 'lucia'} AvatarPreset */
+/** @typedef {{id: string, kind: 'auto' | 'manual' | 'pre-restore', stamp: string, archived: boolean}} SaveSnapshot */
+/** @typedef {{background: string | null, avatars: [string, string][]}} SavedPictures */
 
 /**
  * @typedef {{
@@ -24,7 +28,7 @@ import { invoke } from '@tauri-apps/api/core';
  *   gameReady: boolean,
  *   runtimeReady: boolean,
  *   runtimeVersion: string | null,
- *   settings: EditableSettings,
+ *   settings: EditableSettings & {activeProfile: string, profiles: PlayerProfile[], background: string},
  *   gameSession: 'idle',
  *   runtimeOperation: 'idle',
  *   launchCommand: string | null,
@@ -67,4 +71,40 @@ export function selectFolder(kind, path) {
  */
 export function updateSettings(patch) {
   return invoke('update_settings', { patch });
+}
+
+/**
+ * @param {{action: 'create', name: string} | {action: 'switch' | 'remove', id: string} |
+ * {action: 'preset', id: string, preset: AvatarPreset} | {action: 'crop', id: string, picture: string} |
+ * {action: 'clearBackground'}} change
+ * @returns {Promise<LauncherState>}
+ */
+export function changeProfile(change) {
+  return invoke('change_profile', { change });
+}
+
+/**
+ * @param {{action: 'backup'} | {action: 'archive', id: string, archived: boolean} | {action: 'restore', id: string}} change
+ * @returns {Promise<void>}
+ */
+export function changeSaves(change) {
+  return invoke('change_saves', { change });
+}
+
+/** @returns {Promise<SaveSnapshot[]>} */
+export function listSaveSnapshots() {
+  return invoke('list_save_snapshots');
+}
+
+/** @returns {Promise<SavedPictures>} */
+export function savedPictures() {
+  return invoke('saved_pictures');
+}
+
+/**
+ * @param {'avatar' | 'background'} kind
+ * @returns {Promise<{kind: 'avatar', picture: string} | {kind: 'background'} | null>}
+ */
+export function pickPicture(kind) {
+  return invoke('pick_picture', { kind });
 }

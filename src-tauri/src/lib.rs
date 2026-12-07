@@ -1,5 +1,7 @@
 pub mod app;
 pub mod launch;
+pub mod profiles;
+pub mod saves;
 pub mod settings;
 
 use std::path::PathBuf;
@@ -14,6 +16,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             app::launcher_state,
+            app::profile_actions::change_profile,
+            app::profile_actions::change_saves,
+            app::profile_actions::list_save_snapshots,
+            app::profile_actions::pick_picture,
+            app::profile_actions::saved_pictures,
             app::browse_folder,
             app::discover_folders,
             app::select_folder,
