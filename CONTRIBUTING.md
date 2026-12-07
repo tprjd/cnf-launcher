@@ -50,7 +50,7 @@ Set `NSIS_PATH` before the build so the installer uses the same NSIS 3.13 tools 
 
 ```powershell
 $env:NSIS_PATH = Join-Path $env:LOCALAPPDATA 'tauri/NSIS-3.13'
-npm run tauri build -- --ci --target x86_64-pc-windows-msvc --bundles nsis --locked
+npm run tauri build -- --ci --target x86_64-pc-windows-msvc --bundles nsis -- --locked
 ```
 
 The setup EXE is in `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`. It installs CNF Launcher for the current Windows user. It downloads the Microsoft WebView2 bootstrapper if the runtime is missing. In that case, setup requires internet access.

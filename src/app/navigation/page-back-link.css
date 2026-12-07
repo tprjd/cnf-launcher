@@ -19,6 +19,8 @@
 
 .page-back-link span {
   position: relative;
+  /* The visible label sits below the center of the line box. */
+  top: 2px;
   width: 13px;
   height: 12px;
 }
