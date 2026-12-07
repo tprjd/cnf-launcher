@@ -9,6 +9,8 @@ use tauri_plugin_dialog::DialogExt;
 use crate::launch;
 use crate::settings::{self, LauncherError, Settings, SettingsPatch};
 
+pub mod profile_actions;
+
 pub use crate::settings::FolderKind;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]

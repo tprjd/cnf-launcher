@@ -1,0 +1,6 @@
+{
+  "identifier": "launcher-profiles",
+  "description": "Allow the live launcher window to manage profiles, saves, and selected pictures.",
+  "windows": ["main"],
+  "permissions": ["allow-change-profile", "allow-change-saves", "allow-list-save-snapshots", "allow-pick-picture", "allow-saved-pictures"]
+}

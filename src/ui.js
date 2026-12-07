@@ -2,10 +2,11 @@
 
 import './styles.css';
 import { browseFolder, discoverFolders, launcherState, selectFolder, updateSettings } from './bridge.js';
+import { setupProfiles } from './profiles-ui.js';
 import { setRuntimeContext } from './runtime.js';
 
 const screens = document.querySelectorAll('[data-screen]');
-const navigation = document.querySelectorAll('#nav a, .avatar');
+const navigation = document.querySelectorAll('#nav a');
 const browseButtons = document.querySelectorAll('button[data-browse]');
 const copyButtons = document.querySelectorAll('button[data-copy-command]');
 const startOptions = document.querySelector('details.start-options');
@@ -25,6 +26,15 @@ const settingsFields = [
 
 const runtimeFields = new Set(['frameRate', 'streamBudget', 'kbEnabled']);
 let busy = false;
+const profiles = setupProfiles({
+  element,
+  getState: () => state,
+  setState: (next) => {
+    state = next;
+  },
+  runAction: runSettingsAction,
+  showStatus,
+});
 
 /**
  * @param {string} id
@@ -58,6 +68,7 @@ function showPage() {
   main.dataset.tone = page === 'play' ? 'light' : 'dark';
   element('scroll').scrollTop = 0;
   startOptions?.removeAttribute('open');
+  profiles.close();
 }
 
 /** @param {string} message */
@@ -113,6 +124,7 @@ function render() {
   for (const button of copyButtons) {
     button.toggleAttribute('disabled', !state.launchCommand);
   }
+  profiles.render(state);
 }
 
 /** @param {string} id */
@@ -138,6 +150,7 @@ function refreshControls() {
   for (const [id, key] of settingsFields) {
     settingsField(id).disabled = unavailable || state?.mode === 'preview' || (runtimeFields.has(key) && !state?.runtimeReady);
   }
+  profiles.refreshControls(busy);
 }
 
 /** @param {() => Promise<void>} action */
