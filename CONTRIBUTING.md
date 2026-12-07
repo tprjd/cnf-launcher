@@ -42,6 +42,10 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --workspace
 
 Use a Windows 11 x64 build machine with MSVC x64 build tools, the Windows SDK, and Microsoft Edge WebView2 Runtime. Run the frontend and Rust checks first.
 
+To include a local default picture on the Play screen, put a WebP file at `target/browser-preview/play-background.webp` before you build. The browser preview uses the same file. Git ignores this path. If the file is absent, the Play screen uses the CSS background.
+
+To reproduce a local build with the picture, use the same WebP file. Record where it came from and its SHA-256 hash with the build details.
+
 ```powershell
 npm run build
 npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis

@@ -28,11 +28,6 @@ type Demo = {
 
 const folders = { game: 'C:\\CNF Browser Demo\\Game', runtime: 'C:\\CNF Browser Demo\\Larp' };
 const releaseTag = 'v1.2.3';
-const previewBackgrounds = import.meta.glob<string>('../target/browser-preview/play-background.webp', {
-  eager: true,
-  import: 'default',
-  query: '?url',
-});
 const graphics = {
   recommended: { profile: 's', frameRate: 60, streamBudget: '2500' },
   lightest: { profile: 's', frameRate: 30, streamBudget: '1500' },
@@ -153,7 +148,7 @@ function state(demo: Demo): LauncherState {
 function pictures(demo: Demo): SavedPictures {
   return {
     avatars: Object.entries(demo.avatars),
-    background: demo.settings.background || Object.values(previewBackgrounds)[0] || null,
+    background: demo.settings.background || null,
   };
 }
 

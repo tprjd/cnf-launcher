@@ -11,6 +11,13 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { PictureCropDialog, type PictureCropHandle } from './PictureCropDialog';
 import './profile-pictures.css';
 
+const playBackgrounds = import.meta.glob<string>('/target/browser-preview/play-background.webp', {
+  eager: true,
+  import: 'default',
+  query: '?url',
+});
+const defaultPlayBackground = Object.values(playBackgrounds)[0];
+
 const picturePresets = {
   default: 'Default',
   jason: 'Jason',
@@ -406,13 +413,14 @@ export function useProfiles({
     </li>
   );
 
+  const backgroundUrl = pictures?.background ?? defaultPlayBackground;
   const background = (
     <img
       className="play-background"
       id="play-background"
       alt=""
-      src={pictures?.background ?? undefined}
-      hidden={!pictures?.background}
+      src={backgroundUrl}
+      hidden={!backgroundUrl}
     />
   );
 

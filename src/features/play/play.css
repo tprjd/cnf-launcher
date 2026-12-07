@@ -53,25 +53,6 @@ main:not([data-page='play']) .play-background {
     linear-gradient(180deg, rgb(9 9 15 / 59%) 0%, transparent 25%, rgb(12 10 16 / 24%) 76%, rgb(10 9 12 / 57%) 100%),
     linear-gradient(90deg, rgb(12 10 16 / 74%) 0%, rgb(15 12 20 / 49%) 34%, rgb(16 14 20 / 8%) 72%);
 }
-#main[data-page='play'] .top nav,
-#page-play :is(.sub, .input-row, .log-toggle) {
-  position: relative;
-}
-#main[data-page='play'] .top nav,
-#page-play .title {
-  isolation: isolate;
-}
-#main[data-page='play'] .top nav::after,
-#page-play :is(.sub, .input-row, .log-toggle)::after {
-  content: '';
-  position: absolute;
-  inset: -14px -24px;
-  z-index: -1;
-  pointer-events: none;
-  border-radius: 20px;
-  background: rgb(18 14 21 / 75%);
-  filter: blur(14px);
-}
 #main[data-page='play'] .top nav a {
   color: #e4dfe3;
 }
