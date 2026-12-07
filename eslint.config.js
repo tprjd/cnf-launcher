@@ -11,7 +11,7 @@ export default defineConfig(
   js.configs.recommended,
   ts.configs.recommended,
   {
-    files: ['{src,tests}/**/*.{js,jsx,ts,tsx}'],
+    files: ['{src,tests,browser-preview}/**/*.{js,jsx,ts,tsx}'],
     extends: [reactHooks.configs.flat.recommended],
     languageOptions: { globals: globals.browser },
   },

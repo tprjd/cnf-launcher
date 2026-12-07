@@ -70,6 +70,53 @@ fn legacy_settings_round_trip() {
 }
 
 #[test]
+fn game_discovery_keeps_a_nested_library_install_in_the_limited_results() {
+    use cnf_launcher::app::FolderKind;
+
+    let fixture = tempfile::tempdir().unwrap();
+    let home = fixture.path().join("Home");
+    let games = fixture.path().join("Games");
+    let installed_game = games.join("Example/game");
+    fs::create_dir_all(&installed_game).unwrap();
+    fs::write(installed_game.join("game_scarlett_master.exe"), []).unwrap();
+    for index in 0..12 {
+        let other_game = home.join(format!("copy-{index}"));
+        fs::create_dir_all(&other_game).unwrap();
+        fs::write(other_game.join("game_scarlett_master.exe"), []).unwrap();
+    }
+
+    let nearby_folder = games.join("Example");
+    let found = settings::discover(FolderKind::Game, &[home, games, nearby_folder]);
+    assert!(found.contains(&installed_game), "{found:?}");
+    assert_eq!(found.len(), 8);
+}
+
+#[test]
+fn large_game_library_does_not_hide_a_game_beside_the_selected_runtime() {
+    use cnf_launcher::app::FolderKind;
+
+    let fixture = tempfile::tempdir().unwrap();
+    let games = fixture.path().join("Games");
+    let selected_parent = fixture.path().join("Selected");
+    let runtime = selected_parent.join("Runtime");
+    let game = selected_parent.join("Game");
+    fs::create_dir_all(runtime.join("bin")).unwrap();
+    fs::write(runtime.join("bin/larp.exe"), []).unwrap();
+    fs::create_dir(&game).unwrap();
+    fs::write(game.join("game_scarlett_master.exe"), []).unwrap();
+    for title in 0..100 {
+        let title = games.join(title.to_string());
+        fs::create_dir_all(&title).unwrap();
+        for folder in 0..80 {
+            fs::create_dir(title.join(folder.to_string())).unwrap();
+        }
+    }
+
+    let found = settings::discover(FolderKind::Game, &[selected_parent, runtime, games]);
+    assert_eq!(found, [game]);
+}
+
+#[test]
 fn discovery_lists_markers_without_selecting_a_folder() {
     use cnf_launcher::app::{AppMode, AppState, FolderKind};
 

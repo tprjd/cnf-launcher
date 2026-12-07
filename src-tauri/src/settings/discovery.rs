@@ -31,68 +31,106 @@ const SKIP_DIRS: &[&str] = &[
 
 pub fn discover(kind: FolderKind, roots: &[PathBuf]) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
-    let mut queue = VecDeque::new();
+    let mut game_libraries = FolderSearch::default();
+    let mut other_folders = FolderSearch::default();
     for root in roots {
+        if seen.len() == MAX_DIRS {
+            break;
+        }
         if local_root(root) {
-            enqueue(&mut seen, &mut queue, root.to_path_buf(), 0);
+            let search = if matches!(kind, FolderKind::Game)
+                && root
+                    .iter()
+                    .any(|component| component.eq_ignore_ascii_case("Games"))
+            {
+                &mut game_libraries
+            } else {
+                &mut other_folders
+            };
+            search.enqueue(&mut seen, root.to_path_buf(), 0);
         }
     }
 
-    let mut found = Vec::new();
-    while let Some((folder, depth)) = queue.pop_front() {
-        if !fs::symlink_metadata(&folder)
-            .is_ok_and(|metadata| metadata.is_dir() && !is_link(&metadata))
-        {
-            continue;
+    // Give each search a turn before either can spend the shared directory budget.
+    loop {
+        let library_work = game_libraries.step(kind, &mut seen);
+        if game_libraries.found.len() == MAX_RESULTS {
+            break;
         }
-        if kind.is_valid(&folder) {
-            found.push(folder.clone());
-            if found.len() == MAX_RESULTS {
-                break;
-            }
-        }
-        if depth == MAX_DEPTH || seen.len() == MAX_DIRS {
-            continue;
-        }
-        let Ok(entries) = fs::read_dir(&folder) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            if seen.len() == MAX_DIRS {
-                break;
-            }
-            if entry.file_type().is_ok_and(|kind| kind.is_dir())
-                && !SKIP_DIRS.contains(
-                    &entry
-                        .file_name()
-                        .to_string_lossy()
-                        .to_ascii_lowercase()
-                        .as_str(),
-                )
-            {
-                enqueue(&mut seen, &mut queue, entry.path(), depth + 1);
-            }
+        let other_work = other_folders.step(kind, &mut seen);
+        if !library_work && !other_work {
+            break;
         }
     }
-    found
+    game_libraries
+        .found
+        .into_iter()
+        .chain(other_folders.found)
+        .take(MAX_RESULTS)
+        .collect()
 }
 
-fn enqueue(
-    seen: &mut HashSet<String>,
-    queue: &mut VecDeque<(PathBuf, usize)>,
-    path: PathBuf,
-    depth: usize,
-) {
-    if seen.len() >= MAX_DIRS {
-        return;
+#[derive(Default)]
+struct FolderSearch {
+    folders: VecDeque<(PathBuf, usize)>,
+    children: Option<(fs::ReadDir, usize)>,
+    found: Vec<PathBuf>,
+}
+
+impl FolderSearch {
+    fn enqueue(&mut self, seen: &mut HashSet<String>, path: PathBuf, depth: usize) -> bool {
+        let key = path
+            .components()
+            .collect::<PathBuf>()
+            .to_string_lossy()
+            .to_lowercase();
+        if !seen.insert(key) {
+            return false;
+        }
+        self.folders.push_back((path, depth));
+        true
     }
-    let key = path
-        .components()
-        .collect::<PathBuf>()
-        .to_string_lossy()
-        .to_lowercase();
-    if seen.insert(key) {
-        queue.push_back((path, depth));
+
+    // Inspect one folder or enqueue one child. Keep the directory cursor for the next turn.
+    fn step(&mut self, kind: FolderKind, seen: &mut HashSet<String>) -> bool {
+        if self.found.len() == MAX_RESULTS {
+            return false;
+        }
+        if seen.len() < MAX_DIRS
+            && let Some((mut entries, depth)) = self.children.take()
+        {
+            for entry in entries.by_ref().flatten() {
+                if entry.file_type().is_ok_and(|kind| kind.is_dir())
+                    && !SKIP_DIRS.contains(
+                        &entry
+                            .file_name()
+                            .to_string_lossy()
+                            .to_ascii_lowercase()
+                            .as_str(),
+                    )
+                    && self.enqueue(seen, entry.path(), depth)
+                {
+                    self.children = Some((entries, depth));
+                    return true;
+                }
+            }
+        }
+        let Some((folder, depth)) = self.folders.pop_front() else {
+            return false;
+        };
+        if fs::symlink_metadata(&folder)
+            .is_ok_and(|metadata| metadata.is_dir() && !is_link(&metadata))
+        {
+            if kind.is_valid(&folder) {
+                self.found.push(folder.clone());
+            }
+            if depth < MAX_DEPTH && seen.len() < MAX_DIRS {
+                self.children = fs::read_dir(folder)
+                    .ok()
+                    .map(|entries| (entries, depth + 1));
+            }
+        }
+        true
     }
 }
 

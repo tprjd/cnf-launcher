@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+.launcher-dialog {
+  --dialog-space: clamp(20px, 3vw, 32px);
+  --dialog-copy: #d4c7d0;
+  --dialog-width: 470px;
+  width: min(var(--dialog-width), calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #796372 #251e27;
+  padding: var(--dialog-space) var(--dialog-space) 0;
+  border: 1px solid #6b5262;
+  border-radius: 14px;
+  background: linear-gradient(126deg, #362736, #251e27 68%);
+  color: #fff3f4;
+  font: 15px/1.5 var(--font);
+  overflow-wrap: anywhere;
+}
+
+.launcher-dialog.dialog-wide {
+  --dialog-width: 564px;
+}
+
+.launcher-dialog::backdrop {
+  background: rgb(16 10 19 / 73%);
+}
+
+.launcher-dialog h2 {
+  margin: 0;
+  font: 650 clamp(24px, 2.45vw, 28px)/1.15 var(--font);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.launcher-dialog p {
+  margin: 10px 0 0;
+  color: var(--dialog-copy);
+}
+
+.launcher-dialog .dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 26px calc(-1 * var(--dialog-space)) 0;
+  padding: 16px var(--dialog-space);
+  border-top: 1px solid #493846;
+  background: #211b22;
+}
+
+.launcher-dialog .dialog-actions .btn {
+  min-height: 40px;
+  justify-content: center;
+  border-radius: 7px;
+  line-height: 1.25;
+}
+
+.launcher-dialog .btn:not(.sunset) {
+  border-color: #705d6b;
+  background: transparent;
+  color: #efe3ea;
+}
+
+.launcher-dialog .btn:not(.sunset):hover:enabled {
+  background: #40333f;
+  border-color: #9c8293;
+}
+
+.launcher-dialog[data-destructive='true'] .btn.sunset {
+  background: #ff8a87;
+  border-color: #ff8a87;
+  color: #320e16;
+}
+
+.launcher-dialog[data-destructive='true'] .btn.sunset:hover:enabled {
+  background: #ffa4a1;
+}
+
+.launcher-dialog :focus-visible {
+  outline: 2px solid #ffce9d;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .launcher-dialog[open] {
+    animation: dialog-arrive 150ms ease-out;
+  }
+
+  .launcher-dialog[open]::backdrop {
+    animation: dialog-dim 160ms ease-out;
+  }
+
+  @keyframes dialog-arrive {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes dialog-dim {
+    from {
+      opacity: 0;
+    }
+  }
+}

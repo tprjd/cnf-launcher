@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useState, type ReactNode } from 'react';
-import { updateSettings, type EditableSettings } from './bridge';
-import type { FeatureProps } from './types';
+import type { EditableSettings } from '../../platform/tauri/bridge';
+import type { FeatureProps } from '../../app/types';
 import type { useHardware } from './Hardware';
-import type { Navigation } from './navigation';
+import type { Navigation } from '../../app/navigation/navigation';
+import { Choice, PerformanceChoices } from './PerformanceChoices';
+import { PageBackLink } from '../../app/navigation/PageBackLink';
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -98,33 +100,19 @@ interface Props extends FeatureProps {
   hardware: ReturnType<typeof useHardware>;
   navigation: Navigation;
   folderRows: ReactNode;
-  background: ReactNode;
+  backgroundRow: ReactNode;
+  saveSettings: (patch: Partial<EditableSettings>) => Promise<void>;
   copy: () => void;
 }
-export function Settings({
-  launcher,
-  busy,
-  setLauncher,
-  runAction,
-  showStatus,
-  hardware,
-  navigation,
-  folderRows,
-  background,
-  copy,
-}: Props) {
+
+export function Settings({ launcher, busy, saveSettings, hardware, navigation, folderRows, backgroundRow, copy }: Props) {
   const settings = launcher?.settings;
   const disabled = busy || launcher?.mode !== 'live';
   const runtimeDisabled = disabled || !launcher.runtimeReady || launcher.runtimeOperation !== 'idle';
-  function save(patch: Partial<EditableSettings>) {
-    return runAction(async () => {
-      setLauncher(await updateSettings(patch));
-      showStatus('Settings saved.');
-    });
-  }
   return (
     <>
       <header className="page-head">
+        <PageBackLink navigation={navigation} />
         <h1>Settings</h1>
         <p
           id="settings-where"
@@ -132,89 +120,38 @@ export function Settings({
         >
           Read-only settings.
         </p>
-        <div className="row">
-          <a
-            className="btn"
-            href="#profiles"
-            onClick={(event) => navigation.go('profiles', event)}
-          >
-            Profiles
-          </a>
-          <a
-            className="btn quiet"
-            href="#about"
-            onClick={(event) => navigation.go('about', event)}
-          >
-            About this launcher
-          </a>
-        </div>
       </header>
       <div className="settings">
         <div
           className="groups"
           id="groups"
         >
-          {hardware.optimize}
+          <Section
+            id="settings-performance"
+            title="Performance"
+          >
+            <PerformanceChoices
+              settings={settings}
+              disabled={disabled}
+              runtimeDisabled={runtimeDisabled}
+              simulatesPs5Pro={launcher?.simulatesPs5Pro}
+              save={saveSettings}
+            />
+            <Budget
+              key={JSON.stringify([launcher?.runtimeFolder, settings?.streamBudget])}
+              value={settings?.streamBudget ?? ''}
+              disabled={runtimeDisabled}
+              save={(streamBudget) => saveSettings({ streamBudget })}
+            />
+            <li>{hardware.optimize}</li>
+          </Section>
+          {hardware.graphics}
           <Section
             id="settings-folders"
             title="Folders"
           >
             {folderRows}
           </Section>
-          <Section
-            id="settings-performance"
-            title="Performance"
-          >
-            <li>
-              <label
-                className="grow"
-                htmlFor="console-profile"
-              >
-                Console profile
-              </label>
-              <select
-                className="btn"
-                id="console-profile"
-                value={settings?.profile ?? 's'}
-                disabled={disabled}
-                onChange={(event) => void save({ profile: event.target.value === 'x' ? 'x' : 's' })}
-              >
-                <option value="s">Series S</option>
-                <option value="x">Series X</option>
-              </select>
-            </li>
-            <li>
-              <label
-                className="grow"
-                htmlFor="frame-rate"
-              >
-                Frame rate
-              </label>
-              <select
-                className="btn"
-                id="frame-rate"
-                value={settings?.frameRate ?? 60}
-                disabled={runtimeDisabled}
-                onChange={(event) => void save({ frameRate: Number(event.target.value) })}
-              >
-                {[30, 40, 60].map((fps) => (
-                  <option
-                    key={fps}
-                    value={fps}
-                  >
-                    {fps} FPS
-                  </option>
-                ))}
-              </select>
-            </li>
-            <Budget
-              key={JSON.stringify([launcher?.runtimeFolder, settings?.streamBudget])}
-              value={settings?.streamBudget ?? ''}
-              disabled={runtimeDisabled}
-              save={(streamBudget) => save({ streamBudget })}
-            />
-          </Section>
-          {hardware.graphics}
           <Section
             id="settings-controls"
             title="Controls"
@@ -224,26 +161,19 @@ export function Settings({
               label="Mouse and keyboard controls"
               checked={settings?.kbEnabled ?? false}
               disabled={hardware.cannotWrite}
-              onChange={hardware.changeInputMode}
+              onChange={(checked) => hardware.changeInputMode(checked)}
             />
-            <li>
-              <label
-                className="grow"
-                htmlFor="mouse-camera"
-              >
-                Mouse camera
-              </label>
-              <select
-                className="btn"
-                id="mouse-camera"
-                value={settings?.mouseCamera ?? 'direct'}
-                disabled={disabled}
-                onChange={(event) => void save({ mouseCamera: event.target.value === 'stick' ? 'stick' : 'direct' })}
-              >
-                <option value="direct">Direct 1:1</option>
-                <option value="stick">Stick emulation</option>
-              </select>
-            </li>
+            <Choice
+              id="mouse-camera"
+              label="Mouse camera"
+              value={settings?.mouseCamera ?? 'direct'}
+              options={[
+                ['direct', 'Direct 1:1'],
+                ['stick', 'Stick emulation'],
+              ]}
+              disabled={disabled}
+              save={(mouseCamera) => saveSettings({ mouseCamera })}
+            />
           </Section>
           <Section
             id="settings-start"
@@ -254,17 +184,22 @@ export function Settings({
               label="Skip intro"
               checked={settings?.skipIntro ?? false}
               disabled={disabled}
-              onChange={(skipIntro) => void save({ skipIntro })}
+              onChange={(skipIntro) => void saveSettings({ skipIntro })}
             />
             <Check
               id="auto-backup"
               label="Back up saves before play"
               checked={settings?.autoBackup ?? false}
               disabled={disabled}
-              onChange={(autoBackup) => void save({ autoBackup })}
+              onChange={(autoBackup) => void saveSettings({ autoBackup })}
             />
           </Section>
-          {background}
+          <Section
+            id="settings-launcher"
+            title="Launcher"
+          >
+            {backgroundRow}
+          </Section>
         </div>
         <aside
           className="summary"

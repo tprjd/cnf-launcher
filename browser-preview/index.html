@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <meta
+      name="color-scheme"
+      content="dark"
+    />
+    <title>CNF Launcher · Browser preview</title>
+    <style>
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+      #root {
+        flex: 1;
+        min-height: 0;
+      }
+      .browser-preview-banner {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.45rem 1rem;
+        background: #232329;
+        color: #eee;
+        font:
+          0.8rem system-ui,
+          sans-serif;
+      }
+      .browser-preview-banner a {
+        color: #ffce84;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="browser-preview-banner">
+      <span>Browser preview · Simulated launcher</span>
+      <a href="?reset=1">Reset demo</a>
+    </header>
+    <div id="root"></div>
+    <script
+      type="module"
+      src="./main.ts"
+    ></script>
+  </body>
+</html>

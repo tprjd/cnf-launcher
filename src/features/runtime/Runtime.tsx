@@ -2,17 +2,17 @@
 
 import './runtime.css';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { launcherState, selectFolder } from './bridge';
-import type { SessionStatus } from './bridge';
+import { launcherState, selectFolder } from '../../platform/tauri/bridge';
+import type { SessionStatus } from '../../platform/tauri/bridge';
 import {
   checkRuntimePackage,
   downloadRuntimePackage,
   installRuntimePackage,
   pickRuntimeInstallFolder,
   readRuntimePackage,
-} from './runtime-bridge';
-import type { InstallProgress, PackageKind, PackageState } from './runtime-bridge';
-import type { FeatureProps } from './types';
+} from '../../platform/tauri/runtime-bridge';
+import type { InstallProgress, PackageKind, PackageState } from '../../platform/tauri/runtime-bridge';
+import type { FeatureProps } from '../../app/types';
 
 const empty: PackageState = {
   status: 'idle',
@@ -42,7 +42,7 @@ function hostBusy(state: PackageState) {
 }
 
 function matchesFolder(state: PackageState, folder: string | null) {
-  return state.kind !== 'update' || state.runtimeFolder === folder;
+  return state.kind === null || state.runtimeFolder === folder;
 }
 
 function packageStatus(state: PackageState, folder: string | null, session: SessionStatus) {
@@ -50,9 +50,9 @@ function packageStatus(state: PackageState, folder: string | null, session: Sess
     case 'checking':
       return 'Checking for the latest CNF runtime release…';
     case 'current':
-      return `CNF runtime ${state.installedVersion} is up to date.`;
+      return state.installedVersion ? `CNF runtime ${state.installedVersion} is up to date.` : 'The CNF runtime is up to date.';
     case 'available':
-      return state.kind === 'update' ? `CNF runtime ${state.release?.tag} is available.` : 'The full CNF package is available.';
+      return state.kind === 'update' ? `CNF runtime update ${state.release?.tag} is available.` : 'The full CNF package is available.';
     case 'downloading': {
       const progress = state.progress;
       if (!progress || progress.total <= 0) {
@@ -69,11 +69,13 @@ function packageStatus(state: PackageState, folder: string | null, session: Sess
       }
       return state.kind === 'full' ? 'Choose a new or empty folder for the verified package.' : 'The runtime package is verified.';
     case 'installed':
-      return state.installedVersion ? `CNF runtime ${state.installedVersion} is installed.` : 'The CNF runtime is installed.';
+      return state.installedVersion
+        ? `CNF runtime ${state.installedVersion} is installed and up to date.`
+        : 'Runtime installation complete.';
     case 'failed':
       return state.error ?? 'The runtime package operation failed.';
     default:
-      return folder ? 'Check for a newer CNF runtime.' : 'No CNF runtime folder selected.';
+      return folder ? 'Update status unknown. Check for updates.' : 'Choose or install a CNF runtime.';
   }
 }
 
@@ -100,8 +102,10 @@ export function useRuntime({ launcher, busy, setLauncher, runAction }: FeaturePr
   const applicable = matchesFolder(state, folder);
   const installing = operation === 'installing' || (applicable && state.status === 'installing');
   const disabled = !live || busy || restoring || requestPending || operation !== 'idle' || hostBusy(state);
-  const detailsHidden = !applicable || state.status === 'idle' || state.status === 'current';
   const release = applicable ? state.release : null;
+  const updateAvailable = Boolean(folder && release && state.kind === 'update' && state.status === 'available' && operation === 'idle');
+  const installed = state.status === 'current' || state.status === 'installed';
+  const dismissLabel = state.status === 'installed' ? 'Done' : installed ? 'Close' : 'Later';
   const failure = installFailure?.folder === folder ? installFailure : null;
   const existingFolder = failure?.destination;
   const installHidden = !release || (state.status !== 'verified' && state.status !== 'installing');
@@ -213,7 +217,7 @@ export function useRuntime({ launcher, busy, setLauncher, runAction }: FeaturePr
         return;
       }
       request.current = null;
-      const accepted = kind === 'full' || (revision === context.current.revision && matchesFolder(next, context.current.folder));
+      const accepted = revision === context.current.revision && matchesFolder(next, context.current.folder);
       setState(accepted ? next : empty);
       if (!manual && accepted && next.status === 'available') {
         showDialog();
@@ -236,7 +240,7 @@ export function useRuntime({ launcher, busy, setLauncher, runAction }: FeaturePr
     const token = Symbol();
     request.current = token;
     const { revision } = context.current;
-    const applies = () => state.kind === 'full' || revision === context.current.revision;
+    const applies = () => revision === context.current.revision;
     const starting: PackageState = { ...state, status: 'downloading', error: null, progress: { received: 0, total: release.size } };
     setInstallFailure(null);
     setState(starting);
@@ -379,24 +383,25 @@ export function useRuntime({ launcher, busy, setLauncher, runAction }: FeaturePr
             className="btn"
             type="button"
             id="runtime-check"
+            hidden={updateAvailable}
             disabled={disabled}
             onClick={checkSelected}
           >
             {folder ? 'Check for updates' : 'Check for release'}
           </button>
           <button
-            className="btn light"
+            className={updateAvailable ? 'btn sunset' : 'btn light'}
             type="button"
             id="runtime-details"
-            hidden={detailsHidden}
+            hidden={!release}
             onClick={showDialog}
           >
-            View package
+            {updateAvailable ? 'Update available' : 'View package'}
           </button>
         </div>
       </aside>
     ),
-    setup: (
+    setup: launcher && !folder && (
       <button
         className="btn light"
         type="button"
@@ -409,7 +414,7 @@ export function useRuntime({ launcher, busy, setLauncher, runAction }: FeaturePr
     ),
     about: (
       <button
-        className="btn"
+        className="btn sunset"
         type="button"
         id="update-check"
         disabled={disabled}
@@ -420,13 +425,15 @@ export function useRuntime({ launcher, busy, setLauncher, runAction }: FeaturePr
     ),
     dialogs: (
       <dialog
-        className="runtime-dialog"
+        className="launcher-dialog dialog-wide runtime-dialog"
         id="runtime-dialog"
         aria-labelledby="runtime-dialog-title"
         ref={dialog}
       >
         <header>
-          <h2 id="runtime-dialog-title">{state.kind === 'full' ? 'Install CNF runtime' : 'CNF runtime update'}</h2>
+          <h2 id="runtime-dialog-title">
+            {installed ? 'Runtime package details' : state.kind === 'full' ? 'Install CNF runtime' : 'CNF runtime update'}
+          </h2>
           <p id="runtime-package-version">{release ? `${release.tag} · ${release.name} · ${megabytes(release.size)}` : ''}</p>
         </header>
         <p
@@ -436,9 +443,10 @@ export function useRuntime({ launcher, busy, setLauncher, runAction }: FeaturePr
         >
           {release?.notes.cacheImpact || 'Shader cache impact is unavailable.'}
         </p>
-        <div
+        <section
           id="runtime-notes"
           className="runtime-notes"
+          aria-label="Release notes"
           hidden={!release}
         >
           {release?.notes.sections.length === 0 && 'No patch notes are available.'}
@@ -452,7 +460,7 @@ export function useRuntime({ launcher, busy, setLauncher, runAction }: FeaturePr
               </ul>
             </Fragment>
           ))}
-        </div>
+        </section>
         <progress
           id="runtime-progress"
           aria-label="Runtime package progress"
@@ -468,16 +476,16 @@ export function useRuntime({ launcher, busy, setLauncher, runAction }: FeaturePr
         </p>
         <form
           method="dialog"
-          className="runtime-actions"
+          className="dialog-actions"
         >
           <button
             className="btn quiet"
             ref={later}
           >
-            Later
+            {dismissLabel}
           </button>
           <button
-            className="btn light"
+            className="btn sunset"
             type="button"
             id="runtime-download"
             hidden={!release || (state.status !== 'available' && state.status !== 'failed' && !downloading)}
@@ -497,7 +505,7 @@ export function useRuntime({ launcher, busy, setLauncher, runAction }: FeaturePr
             Use existing runtime
           </button>
           <button
-            className="btn light"
+            className="btn sunset"
             type="button"
             id="runtime-install"
             hidden={installHidden}

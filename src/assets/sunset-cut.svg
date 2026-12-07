@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 78" role="img"><title>CNF — Sunset Cut</title><defs>
+      <linearGradient id="sunset" x1="0" x2="0.4" y1="0" y2="1" gradientUnits="objectBoundingBox">
+        <stop stop-color="#ffe2a1"/><stop offset=".46" stop-color="#ffac84"/><stop offset=".72" stop-color="#fb7989"/><stop offset="1" stop-color="#dc78a6"/>
+      </linearGradient>
+      <mask id="horizon"><path fill="white" d="M0 0h220v78H0z"/><path d="M0 55h220v4H0z"/></mask>
+    </defs>
+    <g fill="url(#sunset)" mask="url(#horizon)">
+      <path d="M86 3H36Q15 3 11 22L2 57Q-1 75 19 75H65L70 57H28Q22 57 24 51L30 28Q31 22 38 22H72Z"/>
+      <path d="M71 75 90 3H108L124 43 135 3H155L136 75H117L100 35 90 75Z"/>
+      <path d="M144 75 163 3H220L215 22H178L175 34H204L199 51H170L164 75Z"/>
+    </g></svg>

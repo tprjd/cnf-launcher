@@ -79,10 +79,20 @@ fn setup_reports_profile_data_and_cache_without_creating_them() {
     fs::write(runtime.join("bin/larp.exe"), []).unwrap();
     fs::create_dir(runtime.join("data")).unwrap();
     let state = AppState::with_app_data(AppMode::Live, &fixture.path().join("app")).unwrap();
+    let report = || serde_json::to_value(state.launcher_state().unwrap()).unwrap();
+    assert!(report()["profileDataPath"].is_null());
+    assert!(report()["runtimeCachePath"].is_null());
     state
         .inspect_folder(FolderKind::Runtime, runtime.clone())
         .unwrap();
-    let report = || serde_json::to_value(state.launcher_state().unwrap()).unwrap();
+    assert_eq!(
+        report()["profileDataPath"],
+        runtime.join("data").to_str().unwrap()
+    );
+    assert_eq!(
+        report()["runtimeCachePath"],
+        runtime.join("cache").to_str().unwrap()
+    );
     assert_eq!(report()["profileDataStatus"], "present");
     assert_eq!(report()["runtimeCacheStatus"], "missing");
     assert!(!runtime.join("cache").exists());
@@ -92,6 +102,15 @@ fn setup_reports_profile_data_and_cache_without_creating_them() {
         })
         .unwrap();
     assert_eq!(report()["profileDataStatus"], "missing");
+    assert_eq!(
+        report()["profileDataPath"],
+        runtime
+            .join("profiles")
+            .join("guest")
+            .join("data")
+            .to_str()
+            .unwrap()
+    );
     fs::write(runtime.join("cache"), b"file in place of folder").unwrap();
     assert_eq!(report()["runtimeCacheStatus"], "unavailable");
 }

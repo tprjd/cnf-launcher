@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { launcherState, watchSession, type LauncherState, type SessionView } from './bridge';
+import { hasPendingInputNotice } from './inputNotice';
+import {
+  launcherState,
+  updateSettings,
+  watchSession,
+  type EditableSettings,
+  type LauncherState,
+  type SessionView,
+} from '../platform/tauri/bridge';
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
@@ -14,14 +22,33 @@ export function useLauncher() {
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
   const [status, showStatus] = useState('');
+  const [settingsSave, setSettingsSave] = useState<{ message: string; version: number }>();
+  const [inputModeSave, setInputModeSave] = useState(0);
   const [log, setLog] = useState('');
   const observedLog = useRef<Pick<SessionView, 'runtimeFolder' | 'log'>>(undefined);
   const [unavailable, setUnavailable] = useState(false);
-  const setLauncher = useCallback((next: LauncherState) => {
-    if (current.current?.runtimeFolder !== next.runtimeFolder) {
+
+  function showSettingsSaved(message: string) {
+    setSettingsSave((save) => ({ message, version: (save?.version ?? 0) + 1 }));
+  }
+
+  useEffect(() => {
+    if (settingsSave) {
+      const timer = window.setTimeout(() => {
+        setSettingsSave((save) => (save === settingsSave ? undefined : save));
+      }, 4000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [settingsSave]);
+
+  const setLauncher = useCallback((next: LauncherState, inputSaved = false) => {
+    const previous = current.current;
+    if (previous?.runtimeFolder !== next.runtimeFolder) {
       const observed = observedLog.current;
       setLog(observed?.runtimeFolder === next.runtimeFolder ? observed.log : '');
     }
+    const pending = hasPendingInputNotice(next, inputSaved);
+    setInputModeSave((version) => (pending ? (inputSaved ? version + 1 : version || 1) : 0));
     current.current = next;
     revision.current++;
     renderLauncher(next);
@@ -48,12 +75,24 @@ export function useLauncher() {
     try {
       await action();
     } catch (error) {
+      setSettingsSave(undefined);
       showStatus(errorMessage(error));
     } finally {
       locked.current = false;
       setBusy(false);
     }
   }, []);
+
+  function saveSettings(patch: Partial<EditableSettings>) {
+    return runAction(async () => {
+      setLauncher(await updateSettings(patch));
+      showSettingsSaved('Settings saved');
+    });
+  }
+
+  async function saveInputMode(kbEnabled: boolean) {
+    setLauncher(await updateSettings({ kbEnabled }), true);
+  }
 
   useEffect(() => {
     let active = true;
@@ -116,5 +155,20 @@ export function useLauncher() {
       active = false;
     };
   }, [refresh, setLauncher]);
-  return { launcher, busy, setLauncher, runAction, showStatus, status, log, unavailable, refresh };
+  return {
+    launcher,
+    busy,
+    setLauncher,
+    runAction,
+    showStatus,
+    status,
+    saveSettings,
+    showSettingsSaved,
+    settingsSave,
+    saveInputMode,
+    inputModeSave,
+    log,
+    unavailable,
+    refresh,
+  };
 }

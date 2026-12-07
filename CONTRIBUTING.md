@@ -2,6 +2,16 @@
 
 Run the checks from the project root in PowerShell 7.
 
+## Open the interactive browser preview
+
+1. Run `npm ci` if you have yet to install the pinned dependencies.
+2. Run `npm run preview:browser` and leave it running.
+3. Open [CNF Launcher · Browser preview](http://127.0.0.1:1431/browser-preview/).
+
+The preview loads the desktop React screens with simulated game sessions, profiles, saves, hardware, and runtime updates. Demo edits stay in browser storage. Reload to end the simulated game session. Use [Reset demo](http://127.0.0.1:1431/browser-preview/?reset=1) to restore the initial demo data.
+
+Run `npm run test:ui -- tests/browser-preview.spec.ts` to check the preview in Microsoft Edge. Playwright uses the preview on port 1431 and starts it if necessary. If you add a Tauri command that the preview uses, add its simulated response in `browser-preview/host.ts`.
+
 ## Frontend checks
 
 Use Node.js 24.16.0 and npm 11.13.0. Install the pinned dependencies with `npm ci`.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useEffect, useState, type MouseEvent } from 'react';
-import type { Page } from './types';
+import type { Page } from '../types';
 
 export const pageNames: Record<Page, string> = { play: 'Play', settings: 'Settings', profiles: 'Profiles', about: 'About' };
 
@@ -12,7 +12,10 @@ function readTrail(): Page[] {
   const hash = window.location.hash.slice(1);
   const page = isPage(hash) ? hash : 'play';
   const stored: unknown = window.history.state?.cnfPages;
-  return Array.isArray(stored) && stored.every(isPage) && stored.at(-1) === page ? stored : [page];
+  if (Array.isArray(stored) && stored.every(isPage) && stored.at(-1) === page) {
+    return stored.slice(Math.max(0, stored.lastIndexOf('play')));
+  }
+  return [page];
 }
 
 function handleLink(event?: MouseEvent<HTMLAnchorElement>) {
@@ -44,7 +47,7 @@ export function useNavigation() {
       return false;
     }
     if (destination !== page) {
-      const next = [...trail, destination];
+      const next = destination === 'play' ? [destination] : [...trail, destination];
       window.history.pushState({ cnfPages: next }, '', '#' + destination);
       setTrail(next);
     }
@@ -56,10 +59,11 @@ export function useNavigation() {
       return;
     }
     if (trail.length > 1) {
-      setTrail(trail.slice(0, -1));
       window.history.back();
     } else {
-      go(fallback);
+      const next = [fallback];
+      window.history.replaceState({ cnfPages: next }, '', '#' + fallback);
+      setTrail(next);
     }
   }
 

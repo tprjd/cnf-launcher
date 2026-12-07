@@ -2,13 +2,16 @@
 // Screen shell adapted from dexifried/cnf-launcher and ProjectLeonida/Mandy.
 import { useEffect, useRef, useState } from 'react';
 import { useLauncher } from './useLauncher';
-import { useFolders } from './Setup';
-import { useHardware } from './Hardware';
-import { useProfiles } from './Profiles';
-import { useRuntime } from './Runtime';
-import { Play } from './Play';
-import { Settings } from './Settings';
-import { pageNames, useNavigation } from './navigation';
+import { useFolders } from '../features/play/Setup';
+import { useHardware } from '../features/settings/Hardware';
+import { useProfiles } from '../features/profiles/Profiles';
+import { useRuntime } from '../features/runtime/Runtime';
+import { QuickSettings } from '../features/play/QuickSettings';
+import { Play } from '../features/play/Play';
+import { Settings } from '../features/settings/Settings';
+import { About } from '../features/about/About';
+import { pageNames, useNavigation } from './navigation/navigation';
+import '../styles/dialogs.css';
 
 export function App() {
   const navigation = useNavigation();
@@ -42,7 +45,7 @@ export function App() {
       }
       try {
         await navigator.clipboard.writeText(command);
-        showStatus('Command copied.');
+        host.showSettingsSaved('Command copied.');
       } catch {
         navigation.go('settings');
         showStatus('Cannot copy the command. Select the command in Settings to copy it.');
@@ -68,7 +71,11 @@ export function App() {
             onClick={(event) => navigation.go('play', event)}
             aria-label="CNF Launcher"
           >
-            CNF
+            <img
+              src={new URL('../assets/sunset-cut.svg', import.meta.url).href}
+              alt=""
+              width={44}
+            />
           </a>
           <nav
             className="lib"
@@ -111,7 +118,7 @@ export function App() {
               aria-label="Sections"
               id="nav"
             >
-              {(['play', 'settings'] as const).map((link) => (
+              {(['play', 'settings', 'about'] as const).map((link) => (
                 <a
                   key={link}
                   href={'#' + link}
@@ -144,6 +151,37 @@ export function App() {
             >
               {host.status}
             </p>
+            <div className="notice-layer">
+              <div
+                className="settings-notification"
+                role="status"
+              >
+                {[
+                  { id: 'input', message: 'Input mode saved for the next game start', version: host.inputModeSave },
+                  { id: 'save', ...host.settingsSave },
+                ].map(({ id, message, version }) =>
+                  version ? (
+                    <span
+                      key={id}
+                      className="settings-toast"
+                      onAnimationEnd={(event) => {
+                        if (event.target === event.currentTarget) {
+                          event.currentTarget.dataset.entered = '';
+                        }
+                      }}
+                    >
+                      <span
+                        className="settings-toast-body"
+                        data-repeat-save={version > 1 ? '' : undefined}
+                        key={version}
+                      >
+                        {message}
+                      </span>
+                    </span>
+                  ) : null,
+                )}
+              </div>
+            </div>
             <section
               id="page-play"
               data-screen="play"
@@ -156,8 +194,19 @@ export function App() {
                 options={options}
                 copy={copy}
               />
-              {folders.setup}
-              {runtime.card}
+              <div className="play-cards">
+                {launcher?.gameReady && launcher.runtimeReady && (
+                  <QuickSettings
+                    settings={launcher.settings}
+                    disabled={hardware.cannotWrite}
+                    simulatesPs5Pro={launcher.simulatesPs5Pro}
+                    save={host.saveSettings}
+                    playerChoice={profiles.playerChoice}
+                  />
+                )}
+                {folders.setup}
+                {runtime.card}
+              </div>
             </section>
             <section
               className="page"
@@ -170,7 +219,7 @@ export function App() {
                 navigation={navigation}
                 hardware={hardware}
                 folderRows={folders.rows}
-                background={profiles.settings}
+                backgroundRow={profiles.backgroundRow}
                 copy={copy}
               />
             </section>
@@ -188,29 +237,11 @@ export function App() {
               data-screen="about"
               hidden={page !== 'about'}
             >
-              <header className="page-head">
-                <h1>About</h1>
-                <div className="row">
-                  <a
-                    className="btn quiet"
-                    href={'#' + (navigation.opener ?? 'settings')}
-                    onClick={(event) => navigation.back('settings', event)}
-                  >
-                    Back to {pageNames[navigation.opener ?? 'settings']}
-                  </a>
-                  {runtime.about}
-                </div>
-              </header>
-              <div className="prose">
-                <p>CNF Launcher opens your own copy of the game with the CNF runtime.</p>
-                <h2 className="label">Built on the work of others</h2>
-                <ul>
-                  <li>CNF/larp by gamingwithhomie and contributors</li>
-                  <li>CNF Launcher by dexifried and contributors</li>
-                  <li>Mandy (Leonida) by ProjectLeonida</li>
-                </ul>
-                <p>License GPL-3.0-or-later.</p>
-              </div>
+              <About
+                navigation={navigation}
+                runtimeVersion={launcher?.runtimeVersion}
+                updateAction={runtime.about}
+              />
             </section>
             {profiles.dialogs}
             {hardware.dialogs}

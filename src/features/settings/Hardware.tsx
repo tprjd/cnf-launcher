@@ -5,11 +5,11 @@ import {
   configureNvidiaProfile,
   controllerConnected,
   readHardwareState,
-  updateSettings,
   type GraphicsChoice,
   type HardwareState,
-} from './bridge';
-import type { FeatureProps } from './types';
+} from '../../platform/tauri/bridge';
+import type { FeatureProps } from '../../app/types';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 
 const messages = {
   recommended: 'Recommended setup applied.',
@@ -20,7 +20,11 @@ const messages = {
   defaults: 'CNF defaults applied for this PC.',
 };
 type Confirmation = { title: string; message: string; accept: string; apply: () => Promise<void> };
-export function useHardware({ launcher, busy, setLauncher, runAction, showStatus }: FeatureProps) {
+interface HardwareProps extends FeatureProps {
+  showSettingsSaved: (message: string) => void;
+  saveInputMode: (kbEnabled: boolean) => Promise<void>;
+}
+export function useHardware({ launcher, busy, setLauncher, runAction, showStatus, showSettingsSaved, saveInputMode }: HardwareProps) {
   const [controller, setController] = useState('Checking for a controller…');
   const [probe, setProbe] = useState<{ folder: string | null; data?: HardwareState; error?: boolean }>();
   const [probeNumber, setProbeNumber] = useState(0);
@@ -94,23 +98,20 @@ export function useHardware({ launcher, busy, setLauncher, runAction, showStatus
       title: `Use ${label}?`,
       message: 'Restart the game to use the new input mode.',
       accept: `Use ${label}`,
-      apply: async () => {
-        setLauncher(await updateSettings({ kbEnabled }));
-        showStatus('Input mode saved for the next game start.');
-      },
+      apply: () => saveInputMode(kbEnabled),
     });
   }
   function applyGraphics(choice: GraphicsChoice) {
     return runAction(async () => {
       const next = await applyGraphicsChoice(choice);
       setLauncher(next);
-      let message = messages[choice];
       if (choice === 'recommended' || choice === 'lightest' || choice === 'bestPicture') {
         const { profile, frameRate, streamBudget } = next.settings;
         const budget = streamBudget === 'default' ? 'the default texture budget' : `a ${streamBudget} MiB texture budget`;
-        message += ` Series ${profile.toUpperCase()} at ${frameRate} FPS with ${budget}.`;
+        showSettingsSaved(`${messages[choice]} Series ${profile.toUpperCase()} at ${frameRate} FPS with ${budget}.`);
+      } else {
+        showSettingsSaved(messages[choice]);
       }
-      showStatus(message);
     });
   }
   function changeGpu() {
@@ -172,7 +173,7 @@ export function useHardware({ launcher, busy, setLauncher, runAction, showStatus
     optimize: (
       <div className="optimize-row">
         <button
-          className="btn light"
+          className="btn sunset"
           type="button"
           id="opt-btn"
           disabled={cannotWrite || !gpu}
@@ -238,45 +239,26 @@ export function useHardware({ launcher, busy, setLauncher, runAction, showStatus
     ),
     dialogs: (
       <>
-        <dialog
+        <ConfirmDialog
           ref={confirmDialog}
           id="settings-confirm"
-          aria-labelledby="settings-confirm-title"
-          aria-describedby="settings-confirm-text"
-          onClose={(event) => {
-            const accepted = event.currentTarget.returnValue === 'confirm';
-            event.currentTarget.returnValue = '';
+          title={confirmation?.title ?? ''}
+          message={confirmation?.message ?? ''}
+          confirmLabel={confirmation?.accept ?? ''}
+          disabled={cannotWrite}
+          onResult={(confirmed) => {
             setConfirmation(undefined);
-            if (accepted && !cannotWrite && confirmation) {
+            if (confirmed && !cannotWrite && confirmation) {
               void runAction(confirmation.apply);
             }
           }}
-        >
-          <form method="dialog">
-            <h2 id="settings-confirm-title">{confirmation?.title}</h2>
-            <p id="settings-confirm-text">{confirmation?.message}</p>
-            <div className="row">
-              <button
-                className="btn"
-                value="cancel"
-              >
-                Cancel
-              </button>
-              <button
-                className="btn light"
-                value="confirm"
-                id="settings-confirm-accept"
-                disabled={cannotWrite}
-              >
-                {confirmation?.accept}
-              </button>
-            </div>
-          </form>
-        </dialog>
+        />
         <dialog
           ref={resetDialog}
+          className="launcher-dialog dialog-wide"
           id="reset-settings"
           aria-labelledby="reset-settings-title"
+          aria-describedby="reset-settings-description"
           onClose={(event) => {
             const choice = event.currentTarget.returnValue;
             event.currentTarget.returnValue = '';
@@ -288,8 +270,10 @@ export function useHardware({ launcher, busy, setLauncher, runAction, showStatus
         >
           <form method="dialog">
             <h2 id="reset-settings-title">Reset settings</h2>
-            <p>Restore the graphics settings from before the last Auto-optimize, or use the CNF defaults for this PC.</p>
-            <div className="row">
+            <p id="reset-settings-description">
+              Restore the graphics settings from before the last Auto-optimize, or use the CNF defaults for this PC.
+            </p>
+            <div className="dialog-actions">
               <button
                 className="btn"
                 value="cancel"
@@ -305,7 +289,7 @@ export function useHardware({ launcher, busy, setLauncher, runAction, showStatus
                 Restore previous graphics
               </button>
               <button
-                className="btn light"
+                className="btn sunset"
                 value="defaults"
                 disabled={cannotWrite}
               >

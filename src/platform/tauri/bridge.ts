@@ -19,7 +19,7 @@ export type DirectoryStatus = 'present' | 'missing' | 'unavailable';
 export type SaveSnapshot = { id: string; kind: 'auto' | 'manual' | 'pre-restore'; stamp: string; archived: boolean };
 export type SavedPictures = { background: string | null; avatars: [string, string][] };
 export type EditableSettings = {
-  profile: 's' | 'x';
+  profile: 's' | 'x' | 'ps5-pro';
   frameRate: number;
   streamBudget: string;
   kbEnabled: boolean;
@@ -33,8 +33,11 @@ export type LauncherState = {
   runtimeFolder: string | null;
   gameReady: boolean;
   runtimeReady: boolean;
+  simulatesPs5Pro?: boolean;
   runtimeVersion: string | null;
+  profileDataPath: string | null;
   profileDataStatus: DirectoryStatus;
+  runtimeCachePath: string | null;
   runtimeCacheStatus: DirectoryStatus;
   settings: EditableSettings & { activeProfile: string; profiles: PlayerProfile[]; background: string };
   gameSession: SessionStatus;

@@ -23,7 +23,9 @@
         sessionId: null,
         sessionError: null,
         hasPreviousGraphics: false,
+        profileDataPath: 'fixture\\data',
         profileDataStatus: 'present',
+        runtimeCachePath: 'fixture\\cache',
         runtimeCacheStatus: 'missing',
         settings: {
           profile: 's',
@@ -119,7 +121,10 @@
           case 'list_save_snapshots':
             return state.sessionId ? [{ id: 'auto-20261207-120000', kind: 'auto', stamp: '20261207-120000', archived: false }] : [];
           case 'pick_runtime_install_folder':
-            return 'existing';
+            return 'fixture';
+          case 'select_folder':
+            Object.assign(state, { runtimeFolder: args.path, runtimeReady: true, launchCommand: 'updated command' });
+            return structuredClone(state);
           case 'install_runtime_package':
             throw { code: 'existingRuntime', message: 'Fixture runtime found.' };
           case 'download_runtime_package':
@@ -179,21 +184,31 @@
       });
       async function exercise() {
         await import('/src/main.tsx');
-        await wait(() => id('profile-data-status')?.textContent.includes('found'), 'Setup');
+        await wait(() => id('profile-data-status')?.textContent === state.profileDataPath, 'Setup');
         check(
-          id('runtime-cache-status').textContent.includes('first start'),
-          'Setup reports the player profile data and runtime cache folders',
+          id('runtime-cache-status').textContent.includes(state.runtimeCachePath) &&
+            id('runtime-cache-status').textContent.includes('first start'),
+          'Setup shows the active save path and the expected path of the missing cache',
         );
         if (preview) {
+          const frameRates = [...document.querySelectorAll('input[type="radio"][name="frame-rate"]')];
           check(
             !id('preview-note').hidden &&
-              ['play', 'profile-create', 'backup-btn', 'get-cnf-btn', 'frame-rate', 'gpu-refresh'].every((name) => id(name).disabled),
+              !id('get-cnf-btn') &&
+              ['play', 'profile-create', 'backup-btn', 'gpu-refresh'].every((name) => id(name).disabled) &&
+              frameRates.length === 3 &&
+              frameRates.every((radio) => radio.disabled),
             'Preview disables writes and Play',
           );
           check(writes.length === 0, 'Preview starts no session watcher or package check');
           return;
         }
-        await wait(() => events && !id('get-cnf-btn').disabled, 'Live mode');
+        await wait(() => events && !id('runtime-check').disabled, 'Live mode');
+        const standardProfiles = document.querySelectorAll('input[type="radio"][value="ps5-pro"]');
+        check(
+          standardProfiles.length === 2 && [...standardProfiles].every((radio) => radio.disabled),
+          'Standard CNF disables the experimental PS5 Pro preset in Quick settings and Settings',
+        );
         state.launchCommand = 'settings command';
         document.querySelector('#nav a[href="#settings"]').click();
         await wait(() => id('cmd').textContent === 'settings command', 'Settings command');
@@ -227,7 +242,8 @@
         check(id('main').dataset.page === 'play', 'Profiles Back returns to its Play opener');
         document.querySelector('#nav a[href="#settings"]').click();
         await wait(() => id('main').dataset.page === 'settings', 'Settings to manage profiles');
-        id('page-settings').querySelector('a[href="#profiles"]').click();
+        id('profile-switcher').querySelector('summary').click();
+        id('profile-switcher').querySelector('a[href="#profiles"]').click();
         await wait(() => id('main').dataset.page === 'profiles', 'Profiles from Settings');
         id('page-profiles').querySelector('.page-head a').click();
         await wait(() => id('main').dataset.page === 'settings', 'Back to Settings');
@@ -239,8 +255,25 @@
         await wait(() => id('main').dataset.page === 'play', 'Play restored');
         document.querySelector('details.start-options summary').click();
         document.querySelector('[data-graphics-choice="recommended"]').click();
-        await wait(() => /Series X.*40 FPS.*3000 MiB/i.test(id('status-message').textContent), 'Preset');
+        await wait(() => /Series X.*40 FPS.*3000 MiB/i.test(document.querySelector('.settings-notification').textContent), 'Preset');
         check(true, 'Preset reports applied settings');
+        Object.assign(state, { runtimeReady: false, runtimeOperation: 'recoveryRequired', launchCommand: null });
+        document.querySelector('#nav a[href="#settings"]').click();
+        await wait(() => id('get-cnf-btn')?.disabled, 'Runtime recovery');
+        check(id('runtime-check').disabled, 'Recovery blocks package operations for an invalid runtime');
+        state.runtimeOperation = 'idle';
+        events.onmessage({
+          runtimeFolder: state.runtimeFolder,
+          gameSession: 'idle',
+          sessionId: null,
+          runtimeOperation: 'idle',
+          log: '',
+          error: null,
+        });
+        await wait(() => id('get-cnf-btn') && !id('get-cnf-btn').disabled, 'Unavailable runtime folder');
+        document.querySelector('#nav a[href="#play"]').click();
+        await wait(() => id('main').dataset.page === 'play', 'Repair runtime on Play');
+        check(!!id('find-larp-btn') && !id('find-game-btn'), 'Only the invalid runtime needs a folder search');
         id('get-cnf-btn').click();
         await wait(() => id('runtime-dialog').open && !id('runtime-download').hidden, 'Package dialog');
         id('runtime-download').click();
@@ -259,7 +292,8 @@
           'Existing runtime',
         );
         check(true, 'Existing runtime code offers the selected folder and shows the host message');
-        id('runtime-dialog').close();
+        id('runtime-use-existing').click();
+        await wait(() => !id('runtime-dialog').open && !id('get-cnf-btn'), 'Existing runtime selected');
         await wait(() => !id('play').disabled, 'Play ready');
         id('play').click();
         await wait(() => id('snapshot-rows').textContent.includes('Automatic'), 'Automatic snapshot');

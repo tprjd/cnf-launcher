@@ -53,7 +53,9 @@ pub struct LauncherState {
     pub game_ready: bool,
     pub runtime_ready: bool,
     pub runtime_version: Option<String>,
+    pub profile_data_path: Option<PathBuf>,
     pub profile_data_status: DirectoryStatus,
+    pub runtime_cache_path: Option<PathBuf>,
     pub runtime_cache_status: DirectoryStatus,
     pub settings: Settings,
     pub has_previous_graphics: bool,
@@ -171,13 +173,8 @@ impl AppState {
             .map(|plan| plan.display());
 
         let runtime = settings.runtime_folder.as_deref().filter(|_| runtime_ready);
-        let profile_data_status = DirectoryStatus::inspect(
-            runtime
-                .map(|_| crate::profiles::data_dir(&settings))
-                .as_deref(),
-        );
-        let runtime_cache_status =
-            DirectoryStatus::inspect(runtime.map(|path| path.join("cache")).as_deref());
+        let profile_data_path = runtime.map(|_| crate::profiles::data_dir(&settings));
+        let runtime_cache_path = runtime.map(|path| path.join("cache"));
         let (game_session, session_id, session_error) =
             self.session_status(settings.runtime_folder.as_deref());
         Ok(LauncherState {
@@ -187,8 +184,10 @@ impl AppState {
             game_ready,
             runtime_ready,
             runtime_version: settings.runtime_version.clone().filter(|_| runtime_ready),
-            profile_data_status,
-            runtime_cache_status,
+            profile_data_status: DirectoryStatus::inspect(profile_data_path.as_deref()),
+            profile_data_path,
+            runtime_cache_status: DirectoryStatus::inspect(runtime_cache_path.as_deref()),
+            runtime_cache_path,
             has_previous_graphics: settings::has_previous_graphics(&settings),
             game_session,
             session_id,
