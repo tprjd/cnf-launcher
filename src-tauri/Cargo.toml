@@ -1,0 +1,19 @@
+[package]
+name = "cnf-launcher"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+tauri = { version = "2.13.0", features = [] }
+tauri-plugin-dialog = "2.9.0"
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
