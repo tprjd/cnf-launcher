@@ -27,6 +27,18 @@ impl fmt::Display for LauncherError {
 
 impl std::error::Error for LauncherError {}
 
+impl From<&str> for LauncherError {
+    fn from(message: &str) -> Self {
+        Self(message.into())
+    }
+}
+
+impl From<String> for LauncherError {
+    fn from(message: String) -> Self {
+        Self(message)
+    }
+}
+
 fn file_error(action: &str, path: &Path, error: impl fmt::Display) -> LauncherError {
     LauncherError(format!("Cannot {action} {}. {error}", path.display()))
 }
@@ -188,7 +200,7 @@ fn limited_text(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&buffer).into_owned())
 }
 
-fn runtime_version(runtime: &Path) -> Option<String> {
+pub fn runtime_version(runtime: &Path) -> Option<String> {
     let text = limited_text(&runtime.join("BUILD.txt"))?;
     text.match_indices('v').find_map(|(start, _)| {
         let version = &text[start + 1..];

@@ -1,5 +1,6 @@
 pub mod app;
 pub mod launch;
+pub mod runtime;
 pub mod settings;
 
 use std::path::PathBuf;
@@ -12,12 +13,16 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(runtime::RuntimePackages::default())
         .invoke_handler(tauri::generate_handler![
             app::launcher_state,
             app::browse_folder,
             app::discover_folders,
             app::select_folder,
-            app::update_settings
+            app::update_settings,
+            runtime::runtime_package_state,
+            runtime::check_runtime_package,
+            runtime::download_runtime_package
         ])
         .setup(move |app| {
             let state = match mode {
