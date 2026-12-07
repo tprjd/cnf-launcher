@@ -10,6 +10,9 @@ use tempfile::NamedTempFile;
 mod discovery;
 pub use discovery::discover;
 
+mod graphics;
+pub use graphics::{GraphicsChoice, has_previous_graphics, optimize, restore_previous_graphics};
+
 const JSON_FILE: &str = "launcher.json";
 const OPTIONS_FILE: &str = "options.ini";
 const CONTROLS_FILE: &str = "controls.ini";
@@ -424,7 +427,15 @@ fn set_ini_value(bytes: &mut Vec<u8>, key: &str, value: &str) {
     }
 }
 
-pub fn save_patch(current: &Settings, mut patch: SettingsPatch) -> Result<Settings, LauncherError> {
+pub fn save_patch(current: &Settings, patch: SettingsPatch) -> Result<Settings, LauncherError> {
+    save_patch_with_snapshot(current, patch, None)
+}
+
+fn save_patch_with_snapshot(
+    current: &Settings,
+    mut patch: SettingsPatch,
+    snapshot: Option<(&str, Vec<u8>)>,
+) -> Result<Settings, LauncherError> {
     let app_data = current.app_data.as_ref().ok_or_else(|| {
         LauncherError("Settings changes are unavailable without a launcher data folder.".into())
     })?;
@@ -508,6 +519,12 @@ pub fn save_patch(current: &Settings, mut patch: SettingsPatch) -> Result<Settin
 
     let next = settings_from_json(Some(app_data.clone()), &json)?;
     let mut writes = Vec::new();
+    if let Some((name, contents)) = snapshot {
+        fs::create_dir_all(app_data).map_err(|error| file_error("create", app_data, error))?;
+        let path = app_data.join(name);
+        let previous = read_optional(&path)?;
+        queue_write(&mut writes, path, previous, contents)?;
+    }
     if patch.frame_rate.is_some() || patch.stream_budget.is_some() || patch.kb_enabled.is_some() {
         let runtime = next
             .runtime_folder

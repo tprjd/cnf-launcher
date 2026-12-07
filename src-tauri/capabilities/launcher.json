@@ -2,5 +2,5 @@
   "identifier": "launcher",
   "description": "Allow bundled launcher windows to inspect setup and preview state.",
   "windows": ["main", "preview"],
-  "permissions": ["allow-launcher-state", "allow-browse-folder", "allow-discover-folders", "allow-select-folder"]
+  "permissions": ["allow-launcher-state", "allow-browse-folder", "allow-discover-folders", "allow-select-folder", "allow-controller-connected"]
 }
