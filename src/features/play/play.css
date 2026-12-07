@@ -55,6 +55,7 @@ main:not([data-page='play']) .play-background {
 }
 #main[data-page='play'] .top nav a {
   color: #e4dfe3;
+  text-shadow: 0 1px 5px #160e1b;
 }
 #main[data-page='play'] .top nav a:hover,
 #main[data-page='play'] .top nav a[aria-current='page'] {
@@ -320,8 +321,14 @@ main:not([data-page='play']) .play-background {
 #page-play #log-heading {
   margin: 0;
   color: #f5f2f4;
-  font: var(--section-heading-font);
   text-transform: none;
+}
+#page-play .setupcard h2 {
+  font: 650 18px/1.2 var(--font);
+  letter-spacing: -0.025em;
+}
+#page-play #log-heading {
+  font: var(--section-heading-font);
 }
 #page-play .setupcard .btn {
   min-height: 30px;
