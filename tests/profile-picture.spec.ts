@@ -1,5 +1,28 @@
 import { expect, test } from '@playwright/test';
 
+test('Play restores the bundled background after a custom picture', async ({ page }) => {
+  await page.goto('/browser-preview/#play');
+  const picture = page.locator('#play-background');
+  const settings = page.getByRole('link', { name: 'Settings', exact: true });
+  const play = page.getByRole('link', { name: 'Play', exact: true });
+  const launcher = page.getByRole('region', { name: 'Launcher' });
+  const bundledPicture = /\/src\/assets\/play-background\.webp$/;
+  await expect(picture).toHaveAttribute('src', bundledPicture);
+  await expect(picture).toBeVisible();
+  await picture.evaluate((image: HTMLImageElement) => image.decode());
+
+  await settings.click();
+  await launcher.getByRole('button', { name: 'Browse' }).click();
+  await play.click();
+  await expect(picture).toHaveAttribute('src', /^data:image\//);
+
+  await settings.click();
+  await launcher.getByRole('button', { name: 'Use default' }).click();
+  await play.click();
+  await expect(picture).toHaveAttribute('src', bundledPicture);
+  await expect(picture).toBeVisible();
+});
+
 test('opens profile picture choices with the keyboard and saves a preset', async ({ page }) => {
   await page.goto('/browser-preview/#profiles');
   const change = page.getByRole('button', { name: 'Change picture for Player 1' });

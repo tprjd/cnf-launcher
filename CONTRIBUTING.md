@@ -42,9 +42,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --workspace
 
 Use a Windows 11 x64 build machine with MSVC x64 build tools, the Windows SDK, and Microsoft Edge WebView2 Runtime. Run the frontend and Rust checks first.
 
-To include a local default picture on the Play screen, put a WebP file at `target/browser-preview/play-background.webp` before you build. The browser preview uses the same file. Git ignores this path. If the file is absent, the Play screen uses the CSS background.
-
-To reproduce a local build with the picture, use the same WebP file. Record where it came from and its SHA-256 hash with the build details.
+The Windows installer and browser preview use the default Play background from `src/assets/play-background.webp`. To change the background, open **Settings**. In the **Launcher** section, select **Browse** next to **Background picture**. Select **Use default** to restore the default background.
 
 Set `NSIS_PATH` before the build so the installer uses the same NSIS 3.13 tools as the release notices. Tauri downloads these tools if the cache is empty.
 
@@ -68,7 +66,7 @@ Use the [Windows smoke matrix](tests/windows-smoke.md) before release. Follow th
 
 ## Build a release with GitHub Actions
 
-Open **Actions → Windows release → Run workflow** and select a branch. Select **Run workflow** to start the build. The **Build Windows x64 installer** job uses a clean checkout on a Windows Server 2022 x64 runner. It checks the renderer, runs the Edge and Rust tests, and builds the per-user NSIS installer. The hosted build uses the CSS Play background. See the [workflow file](.github/workflows/release.yml) for the full check list.
+Open **Actions → Windows release → Run workflow** and select a branch. Select **Run workflow** to start the build. The **Build Windows x64 installer** job uses a clean checkout on a Windows Server 2022 x64 runner. It checks the renderer, runs the Edge and Rust tests, and builds the per-user NSIS installer. The hosted build includes the default Play background from the source checkout. See the [workflow file](.github/workflows/release.yml) for the full check list.
 
 Download `cnf-launcher-windows-x64-<attempt>` from the workflow run. Extract the artifact to get the installer, the source ZIP for its full Git commit, the project license and notices, third-party notices, Windows test results, and `SHA256SUMS.txt`. To check the file hashes in PowerShell, run this command in the extracted directory.
 

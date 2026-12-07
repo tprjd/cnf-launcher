@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import defaultPlayBackground from '../../assets/play-background.webp';
 import { changeProfile, changeSaves, launcherState, listSaveSnapshots, pickPicture, savedPictures } from '../../platform/tauri/bridge';
 import type { AvatarPreset, PlayerProfile, SaveSnapshot } from '../../platform/tauri/bridge';
 import type { FeatureProps } from '../../app/types';
@@ -10,13 +11,6 @@ import { PageBackLink } from '../../app/navigation/PageBackLink';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { PictureCropDialog, type PictureCropHandle } from './PictureCropDialog';
 import './profile-pictures.css';
-
-const playBackgrounds = import.meta.glob<string>('/target/browser-preview/play-background.webp', {
-  eager: true,
-  import: 'default',
-  query: '?url',
-});
-const defaultPlayBackground = Object.values(playBackgrounds)[0];
 
 const picturePresets = {
   default: 'Default',
@@ -413,14 +407,12 @@ export function useProfiles({
     </li>
   );
 
-  const backgroundUrl = pictures?.background ?? defaultPlayBackground;
   const background = (
     <img
       className="play-background"
       id="play-background"
       alt=""
-      src={backgroundUrl}
-      hidden={!backgroundUrl}
+      src={pictures?.background ?? defaultPlayBackground}
     />
   );
 

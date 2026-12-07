@@ -33,7 +33,6 @@ jobs:
         run: |
           $commit = git rev-parse HEAD
           if (git status --porcelain) { throw 'Expected a clean checkout' }
-          if (Test-Path target/browser-preview/play-background.webp) { throw 'Unexpected local Play background' }
           if ($env:GITHUB_EVENT_NAME -eq 'push') {
             $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
             if ($env:GITHUB_REF_NAME -cne "v$version") { throw "Expected tag v$version" }
@@ -88,6 +87,11 @@ jobs:
       - name: Verify and package release files
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          $playBackground = @(Get-ChildItem -LiteralPath dist/assets -Filter 'play-background-*.webp' -File -ErrorAction Stop)
+          if ($playBackground.Count -ne 1) { throw 'Expected exactly one Play background in dist/assets' }
+          $playBackgroundHash = (Get-FileHash -LiteralPath src/assets/play-background.webp -Algorithm SHA256 -ErrorAction Stop).Hash
+          $builtBackgroundHash = (Get-FileHash -LiteralPath $playBackground[0].FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+          if ($builtBackgroundHash -ne $playBackgroundHash) { throw 'The built Play background differs from the tracked source' }
           $results = Join-Path $env:RUNNER_TEMP 'windows-results.md'
           @"
           # Windows build results
@@ -100,7 +104,8 @@ jobs:
           npm ci, formatting, ESLint, TypeScript, renderer build, and the Edge Playwright suite passed.
           Rust formatting, Clippy, workspace tests, and the Windows x64 NSIS build passed.
           Packaging checked the installer payload architecture, embedded project notices, source ZIP, and dependency notices.
-          The installer uses the CSS Play background. File hashes are in SHA256SUMS.txt.
+          The bundled renderer includes the default Play background with SHA-256 $playBackgroundHash.
+          Release file hashes are in SHA256SUMS.txt.
 
           Clean-machine install, upgrade, uninstall, WebView2 bootstrap, real game, and physical hardware checks require the Windows smoke matrix in tests/windows-smoke.md.
           "@ | Set-Content -LiteralPath $results -Encoding utf8NoBOM
