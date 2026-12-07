@@ -84,7 +84,7 @@ impl AppState {
 
     fn launch_selected(&self) -> Result<(), LauncherError> {
         let settings = self.settings_guard()?.clone();
-        let plan = launch::plan(&settings, launch::controller_connected())?;
+        let plan = launch::plan(&settings, crate::hardware::controller_connected())?;
         self.require_recovered(&plan.cwd)?;
         self.sessions.require_idle(&plan.cwd)?;
         let note = settings.auto_backup.then(|| {

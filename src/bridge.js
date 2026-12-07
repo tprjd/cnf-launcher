@@ -33,6 +33,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
  *   runtimeVersion: string | null,
  *   settings: EditableSettings & {activeProfile: string, profiles: PlayerProfile[], background: string},
  *   gameSession: SessionStatus,
+ *   hasPreviousGraphics: boolean,
  *   sessionId: number | null,
  *   sessionError: string | null,
  *   runtimeOperation: RuntimeOperation,
@@ -132,4 +133,35 @@ export function watchSession(receive) {
   const events = new Channel();
   events.onmessage = receive;
   return invoke('watch_session', { events });
+}
+
+/** @typedef {{name: string, driver: string, vramMb: number, recommendedMb: number}} NvidiaGpu */
+/** @typedef {{gpu: NvidiaGpu | null, profileMb: number | null, writeMessage: string | null}} HardwareState */
+/** @typedef {'recommended' | 'lightest' | 'bestPicture' | 'optimize' | 'previous' | 'defaults'} GraphicsChoice */
+
+/** @returns {Promise<boolean>} */
+export function controllerConnected() {
+  return invoke('controller_connected');
+}
+
+/** @returns {Promise<HardwareState>} */
+export function readHardwareState() {
+  return invoke('hardware_state');
+}
+
+/**
+ * @param {string} runtime
+ * @param {number} targetMb
+ * @returns {Promise<HardwareState>}
+ */
+export function configureNvidiaProfile(runtime, targetMb) {
+  return invoke('configure_nvidia_profile', { confirmed: true, runtime, targetMb });
+}
+
+/**
+ * @param {GraphicsChoice} choice
+ * @returns {Promise<LauncherState>}
+ */
+export function applyGraphicsChoice(choice) {
+  return invoke('apply_graphics_choice', { choice });
 }

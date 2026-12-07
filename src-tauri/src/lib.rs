@@ -1,4 +1,5 @@
 pub mod app;
+pub mod hardware;
 pub mod launch;
 pub mod profiles;
 pub mod runtime;
@@ -71,6 +72,10 @@ pub fn run() {
             app::discover_folders,
             app::select_folder,
             app::update_settings,
+            app::hardware_actions::controller_connected,
+            app::hardware_actions::hardware_state,
+            app::hardware_actions::configure_nvidia_profile,
+            app::hardware_actions::apply_graphics_choice,
             runtime::runtime_package_state,
             runtime::check_runtime_package,
             runtime::download_runtime_package,

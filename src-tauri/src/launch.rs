@@ -124,11 +124,6 @@ pub fn plan(settings: &Settings, controller_connected: bool) -> Result<LaunchPla
     })
 }
 
-// Task 5 supplies the live XInput probe at this boundary.
-pub(crate) fn controller_connected() -> bool {
-    false
-}
-
 pub(crate) fn log_path(runtime: &Path) -> PathBuf {
     runtime.join("logs").join("play.log")
 }
