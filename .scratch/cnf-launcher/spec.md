@@ -8,7 +8,7 @@ Players use CNF Launcher to find the game and CNF runtime, manage settings and s
 
 ## Solution
 
-Ship a Rust and Tauri 2 desktop launcher for Windows 11 x64. Keep the current Play, Setup, Settings, and Profiles flows. A player can link existing folders or install a verified CNF runtime, launch and monitor a game, manage player profiles and save snapshots, and apply runtime updates with recovery.
+Ship a Rust and Tauri 2 desktop launcher for Windows 11 x64 with a React and TypeScript interface. Keep the current Play, Setup, Settings, and Profiles flows. A player can link existing folders or install a verified CNF runtime, launch and monitor a game, manage player profiles and save snapshots, and apply runtime updates with recovery.
 
 ## User Stories
 
@@ -78,7 +78,7 @@ Ship a Rust and Tauri 2 desktop launcher for Windows 11 x64. Keep the current Pl
 
 ## Implementation Decisions
 
-- Bundle the existing web interface in WebView2. Use typed Tauri commands for user actions and channels for state, log output, and download progress. Use native dialogs to select local files and folders.
+- Build the React and TypeScript interface with Vite and bundle it in WebView2. Keep the current screens and styles. Use typed React state for local navigation, following the Stickmouse desktop pattern. Use typed Tauri commands for user actions and channels for state, log output, and download progress. Use native dialogs to select local files and folders.
 - Give the Rust host ownership of settings, session state, and runtime writes. Keep the formats that the current launcher and original scripts read. Preserve unowned values and use the runtime's existing values for the settings it owns. The default profile keeps its original save location.
 - Keep the launch calculation read-only. Use the same launch calculation for Play, Copy command, and preview. Preview has its own in-memory state, including when a live launcher is open, and has no access to write or launch actions.
 - Launch the runtime directly with the selected arguments, working directory, and a clean set of runtime environment variables. Own the process tree for a launcher-started session. Keep session ownership and logging active after the window closes. Reopening restores the same session.
@@ -93,6 +93,7 @@ Ship a Rust and Tauri 2 desktop launcher for Windows 11 x64. Keep the current Pl
 ## Testing Decisions
 
 - Use the desktop UI and its public commands as the primary test boundary. Observe the screen, process state, log output, and actual files.
+- Test React navigation and dialogs through their visible controls. Check that the port preserves preview restrictions, session button states, snapshot refresh, and update progress and recovery.
 - Drive the packaged desktop app against a disposable legacy installation. Use a test process that records launch arguments and environment, starts a child process, and writes log messages. Use local synthetic release responses and archives for repeatable install and recovery checks.
 - Verify setup, settings, and preview with paths that contain spaces and non-ASCII characters, legacy INI files with comments and unknown values, and two profiles with distinct saves. Compare file hashes and directory names to prove that preview leaves the fixture untouched.
 - Verify session controls with a launcher-started process tree and a separately started process. Close and reopen the window during play. Check continued logging, the return of Stop for the owned tree, and blocked conflicting actions for the external session.
@@ -114,3 +115,4 @@ Ship a Rust and Tauri 2 desktop launcher for Windows 11 x64. Keep the current Pl
 - The original scripts can start the game between launcher process checks. The update recovery rule applies when an external session is detected.
 - The [glossary](../../GLOSSARY.md) defines project terms. The [stack and release](../../docs/adr/0001-use-rust-and-tauri.md), [installation compatibility](../../docs/adr/0002-support-existing-installations-in-place.md), [game sessions](../../docs/adr/0003-distinguish-launcher-and-external-game-sessions.md), and [runtime recovery](../../docs/adr/0004-verify-runtime-packages-and-recover-updates.md) records preserve the agreed decisions.
 - The [implementation plan](../../docs/superpowers/plans/2026-12-07-cnf-launcher.md) maps the work to tasks and checks. The [pinned upstream launcher](https://github.com/dexifried/cnf-launcher/tree/e1d745e6b5a9b01e06fd385114bfa1d01fd4cf9a) is the parity reference.
+- The [renderer decision](../../docs/adr/0005-use-react-and-typescript-for-the-renderer.md) records the React and TypeScript stack and the local navigation pattern.

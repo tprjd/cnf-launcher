@@ -6,7 +6,7 @@
 
 **Architecture:** Bundle the existing web interface in Tauri 2 and replace browser HTTP requests with typed commands and channels. The Rust host owns settings, game sessions, save operations, and runtime installation. The renderer displays state and sends user actions to the host.
 
-**Tech Stack:** Rust 1.99.0, Rust edition 2024, Tauri 2, Windows WebView2, HTML, CSS, JavaScript checked by TypeScript, Vite, and an NSIS x64 installer.
+**Tech Stack:** Rust 1.99.0, Rust edition 2024, Tauri 2, Windows WebView2, React, strict TypeScript, Vite, and an NSIS x64 installer.
 
 **Spec:** [Stack and release](../../adr/0001-use-rust-and-tauri.md), [existing installations](../../adr/0002-support-existing-installations-in-place.md), [game sessions](../../adr/0003-distinguish-launcher-and-external-game-sessions.md), and [runtime updates](../../adr/0004-verify-runtime-packages-and-recover-updates.md).
 
@@ -149,3 +149,12 @@
 Start with Tasks 1 and 2. Once their command and state interfaces are stable, Tasks 3 and 6 can proceed independently in separate write areas. The orchestrator owns the shared host module and integrates each UI command. Finish Task 4 before the hardware launch integration and runtime transaction gate. Task 7 depends on Tasks 4 and 6. Task 8 verifies the integrated app.
 
 Review and commit each verified task as a local checkpoint if Git has been initialized. Use the project's model and delegation rules for each implementation or review task.
+
+## Task 9. Port the renderer to React and TypeScript
+
+Complete the review fixes before migrating. Use the [renderer decision](../../adr/0005-use-react-and-typescript-for-the-renderer.md) as the technology and navigation reference. Keep the Rust APIs and CSS unless a focused change is needed for parity.
+
+- [ ] Add the React entry point and React Vite plugin. Port the Tauri bridge to a typed TypeScript module and add React Hooks and accessibility lint rules from Stickmouse.
+- [ ] Convert the launcher shell, Setup, settings, game-session controls, and hardware controls to React. Use typed local navigation. Split profile and save controls and the runtime update flow into React components with explicit props.
+- [ ] Port and run the renderer regression fixtures against the React UI. Cover preview guards, external-session controls, snapshot refresh, update progress, and recovery. Remove the legacy JavaScript entry point and imperative modules after the React app covers their workflows.
+- [ ] Run frontend and Rust checks. Build a new x64 NSIS release from the reviewed React commit and repeat the disposable install and packaged-app smoke. Archive matching source and notices with the new installer.
