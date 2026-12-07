@@ -26,6 +26,28 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --workspace --all-tar
 cargo test --manifest-path src-tauri/Cargo.toml --locked --workspace
 ```
 
+## Windows installer and desktop preview
+
+Use a Windows 11 x64 build machine with MSVC x64 build tools, the Windows SDK, and Microsoft Edge WebView2 Runtime. Run the frontend and Rust checks first.
+
+```powershell
+npm run build
+npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis
+```
+
+The setup EXE is in `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`. It installs CNF Launcher for the current Windows user. It downloads the Microsoft WebView2 bootstrapper if the runtime is missing. In that case, setup requires internet access.
+
+Open the read-only preview from source or from the installed application.
+
+```powershell
+npm run tauri dev -- -- --no-run
+& "$env:LOCALAPPDATA\CNF Launcher\cnf-launcher.exe" --no-run
+```
+
+If the installation uses a custom path, use that path in the second command. To open a separate preview while `npm run tauri dev` is running, run `.\src-tauri\target\debug\cnf-launcher.exe --no-run` from a second PowerShell window.
+
+Use the [Windows smoke matrix](tests/windows-smoke.md) before release. Follow the [distribution instructions](NOTICE.md#distributing-a-windows-build) to prepare the installer and matching source.
+
 ## PowerShell checks
 
 Use four spaces for indentation. For scripts under `tools/`, run PSScriptAnalyzer 1.25.0 with the project settings.
