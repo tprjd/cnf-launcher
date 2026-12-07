@@ -9,6 +9,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::launch;
 use crate::settings::{self, LauncherError, Settings, SettingsPatch};
 
+pub mod hardware_actions;
 pub mod profile_actions;
 pub mod session_actions;
 use crate::session::{SessionManager, SessionStatus};
@@ -52,6 +53,7 @@ pub struct LauncherState {
     pub runtime_ready: bool,
     pub runtime_version: Option<String>,
     pub settings: Settings,
+    pub has_previous_graphics: bool,
     pub game_session: SessionStatus,
     pub session_id: Option<u64>,
     pub session_error: Option<String>,
@@ -120,7 +122,7 @@ impl AppState {
             .runtime_folder
             .as_deref()
             .is_some_and(|path| FolderKind::Runtime.is_valid(path));
-        let launch_command = launch::plan(&settings, launch::controller_connected())
+        let launch_command = launch::plan(&settings, crate::hardware::controller_connected())
             .ok()
             .map(|plan| plan.display());
 
@@ -134,6 +136,7 @@ impl AppState {
             runtime_ready,
             runtime_version: settings.runtime_version.clone().filter(|_| runtime_ready),
             settings: settings.clone(),
+            has_previous_graphics: settings::has_previous_graphics(&settings),
             game_session,
             session_id,
             session_error,

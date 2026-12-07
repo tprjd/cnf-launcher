@@ -150,18 +150,21 @@
                     <div class="head">Setup</div>
                     <button
                       type="button"
+                      data-graphics-choice="recommended"
                       disabled
                     >
                       Recommended for this PC
                     </button>
                     <button
                       type="button"
+                      data-graphics-choice="lightest"
                       disabled
                     >
                       Lightest
                     </button>
                     <button
                       type="button"
+                      data-graphics-choice="bestPicture"
                       disabled
                     >
                       Best picture
@@ -183,6 +186,21 @@
               >
                 <b id="play-status">Loading launcher state…</b>
                 <span id="play-help"></span>
+              </div>
+              <div class="row input-row">
+                <small
+                  id="controller-status"
+                  role="status"
+                  >Checking for a controller…</small
+                >
+                <button
+                  class="btn quiet"
+                  type="button"
+                  id="input-mode"
+                  disabled
+                >
+                  Change input mode…
+                </button>
               </div>
               <details
                 id="session-drawer"
@@ -455,6 +473,42 @@
                     </li>
                   </ul>
                 </section>
+                <section aria-labelledby="nvidia-title">
+                  <h2
+                    class="label"
+                    id="nvidia-title"
+                  >
+                    NVIDIA graphics
+                  </h2>
+                  <ul class="rows">
+                    <li>
+                      <span class="grow">
+                        <b id="gpu-name">Checking for an NVIDIA GPU…</b>
+                        <small
+                          id="gpu-info"
+                          role="status"
+                        ></small>
+                      </span>
+                      <button
+                        class="btn quiet"
+                        type="button"
+                        id="gpu-refresh"
+                        disabled
+                      >
+                        Refresh
+                      </button>
+                      <button
+                        class="btn"
+                        type="button"
+                        id="gpu-apply"
+                        hidden
+                        disabled
+                      >
+                        Set NVIDIA profile…
+                      </button>
+                    </li>
+                  </ul>
+                </section>
                 <section
                   id="settings-controls"
                   aria-labelledby="settings-controls-title"
@@ -716,6 +770,65 @@ Choose a game folder and CNF folder to see the command.</pre>
               </div>
             </form>
           </dialog>
+          <dialog
+            id="settings-confirm"
+            aria-labelledby="settings-confirm-title"
+            aria-describedby="settings-confirm-text"
+          >
+            <form method="dialog">
+              <h2 id="settings-confirm-title"></h2>
+              <p id="settings-confirm-text"></p>
+              <div class="row">
+                <button
+                  class="btn"
+                  value="cancel"
+                  autofocus
+                >
+                  Cancel
+                </button>
+                <button
+                  class="btn light"
+                  value="confirm"
+                  id="settings-confirm-accept"
+                >
+                  Confirm
+                </button>
+              </div>
+            </form>
+          </dialog>
+          <dialog
+            id="reset-settings"
+            aria-labelledby="reset-settings-title"
+          >
+            <form method="dialog">
+              <h2 id="reset-settings-title">Reset settings</h2>
+              <p>Restore the graphics settings from before the last Auto-optimize, or use the CNF defaults for this PC.</p>
+              <div class="row">
+                <button
+                  class="btn"
+                  value="cancel"
+                  autofocus
+                >
+                  Cancel
+                </button>
+                <button
+                  class="btn"
+                  value="previous"
+                  id="reset-previous"
+                  disabled
+                >
+                  Restore previous graphics
+                </button>
+                <button
+                  class="btn light"
+                  value="defaults"
+                >
+                  Use CNF defaults
+                </button>
+              </div>
+            </form>
+          </dialog>
+
           <dialog
             id="profile-confirm"
             aria-labelledby="profile-confirm-title"

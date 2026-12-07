@@ -3,6 +3,7 @@
 import './styles.css';
 import { browseFolder, discoverFolders, launcherState, selectFolder, updateSettings, playGame, stopGame, watchSession } from './bridge.js';
 import { setupProfiles } from './profiles-ui.js';
+import { setupHardware } from './hardware-ui.js';
 import { setRuntimeContext } from './runtime.js';
 
 const screens = document.querySelectorAll('[data-screen]');
@@ -26,6 +27,15 @@ const settingsFields = [
 
 const runtimeFields = new Set(['frameRate', 'streamBudget', 'kbEnabled']);
 let busy = false;
+const hardware = setupHardware({
+  element,
+  getState: () => state,
+  setState: (next) => {
+    state = next;
+  },
+  runAction: runSettingsAction,
+  showStatus,
+});
 const profiles = setupProfiles({
   element,
   getState: () => state,
@@ -122,6 +132,7 @@ function render() {
     button.toggleAttribute('disabled', !state.launchCommand);
   }
   profiles.render(state);
+  hardware.render(state);
 }
 
 /** @param {string} id */
@@ -180,9 +191,13 @@ function refreshControls() {
   }
   for (const [id, key] of settingsFields) {
     settingsField(id).disabled =
-      unavailable || state?.mode === 'preview' || (key === 'kbEnabled' && active) || (runtimeFields.has(key) && !state?.runtimeReady);
+      unavailable ||
+      state?.mode === 'preview' ||
+      (key === 'kbEnabled' && (active || state?.runtimeOperation !== 'idle')) ||
+      (runtimeFields.has(key) && !state?.runtimeReady);
   }
   profiles.refreshControls(busy);
+  hardware.refreshControls(busy);
 }
 
 /** @param {() => Promise<void>} action */
@@ -277,6 +292,11 @@ for (const [id, key] of settingsFields) {
         : typeof current === 'number'
           ? Number(field.value)
           : field.value;
+    if (key === 'kbEnabled' && field instanceof HTMLInputElement) {
+      field.checked = Boolean(current);
+      void hardware.changeInputMode(Boolean(value));
+      return;
+    }
     void runSettingsAction(async () => {
       state = await updateSettings({ [key]: value });
       showStatus('Settings saved.');
