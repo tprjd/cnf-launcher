@@ -15,10 +15,12 @@ export function useLauncher() {
   const locked = useRef(false);
   const [status, showStatus] = useState('');
   const [log, setLog] = useState('');
+  const observedLog = useRef<Pick<SessionView, 'runtimeFolder' | 'log'>>(undefined);
   const [unavailable, setUnavailable] = useState(false);
   const setLauncher = useCallback((next: LauncherState) => {
     if (current.current?.runtimeFolder !== next.runtimeFolder) {
-      setLog('');
+      const observed = observedLog.current;
+      setLog(observed?.runtimeFolder === next.runtimeFolder ? observed.log : '');
     }
     current.current = next;
     revision.current++;
@@ -60,6 +62,7 @@ export function useLauncher() {
       if (!active || !previous) {
         return;
       }
+      observedLog.current = view;
       const sameFolder = previous.runtimeFolder === view.runtimeFolder;
       const finished = previous.runtimeOperation !== 'idle' && view.runtimeOperation === 'idle';
       if (sameFolder) {

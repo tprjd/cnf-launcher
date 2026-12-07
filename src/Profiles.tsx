@@ -4,7 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ReactNode } from 'react';
 import { changeProfile, changeSaves, launcherState, listSaveSnapshots, pickPicture, savedPictures } from './bridge';
 import type { PlayerProfile, SaveSnapshot } from './bridge';
-import type { FeatureProps, Page } from './types';
+import type { FeatureProps } from './types';
+import { pageNames, type Navigation } from './navigation';
 
 type Confirmation = {
   title: string;
@@ -65,13 +66,21 @@ function snapshotDate(stamp: string) {
   return `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)} ${stamp.slice(9, 11)}:${stamp.slice(11, 13)}:${stamp.slice(13, 15)}`;
 }
 
-export function useProfiles({ launcher, busy, setLauncher, runAction, showStatus, page }: FeatureProps & { page: Page }): {
+export function useProfiles({
+  launcher,
+  busy,
+  setLauncher,
+  runAction,
+  showStatus,
+  navigation,
+}: FeatureProps & { navigation: Navigation }): {
   switcher: ReactNode;
   background: ReactNode;
   settings: ReactNode;
   screen: ReactNode;
   dialogs: ReactNode;
 } {
+  const { page } = navigation;
   const switcherRef = useRef<HTMLDetailsElement>(null);
   const summaryRef = useRef<HTMLElement>(null);
   const confirmRef = useRef<HTMLDialogElement>(null);
@@ -368,7 +377,11 @@ export function useProfiles({ launcher, busy, setLauncher, runAction, showStatus
         <a
           className="btn quiet"
           href="#profiles"
-          onClick={closeSwitcher}
+          onClick={(event) => {
+            if (navigation.go('profiles', event)) {
+              closeSwitcher();
+            }
+          }}
         >
           Manage profiles
         </a>
@@ -446,9 +459,10 @@ export function useProfiles({ launcher, busy, setLauncher, runAction, showStatus
         <div className="row">
           <a
             className="btn quiet"
-            href="#settings"
+            href={'#' + (navigation.opener ?? 'settings')}
+            onClick={(event) => navigation.back('settings', event)}
           >
-            Back to Settings
+            Back to {pageNames[navigation.opener ?? 'settings']}
           </a>
         </div>
       </header>
