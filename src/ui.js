@@ -3,6 +3,7 @@
 import './styles.css';
 import { browseFolder, discoverFolders, launcherState, selectFolder, updateSettings } from './bridge.js';
 import { setupProfiles } from './profiles-ui.js';
+import { setRuntimeContext } from './runtime.js';
 
 const screens = document.querySelectorAll('[data-screen]');
 const navigation = document.querySelectorAll('#nav a');
@@ -88,6 +89,7 @@ function render() {
   }
 
   const preview = state.mode === 'preview';
+  setRuntimeContext(state.mode, state.runtimeReady ? state.runtimeFolder : null);
   element('preview-note').hidden = !preview;
   element('play-status').textContent = preview ? 'Preview mode' : 'Play is unavailable in this build';
   element('play-help').textContent = state.launchCommand

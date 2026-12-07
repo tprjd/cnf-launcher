@@ -11,6 +11,9 @@ fn main() {
             "discover_folders",
             "select_folder",
             "update_settings",
+            "runtime_package_state",
+            "check_runtime_package",
+            "download_runtime_package",
         ]),
     ))
     .expect("cannot build CNF Launcher");
