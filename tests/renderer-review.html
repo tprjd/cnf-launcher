@@ -5,14 +5,13 @@
     <title>Launcher renderer regression tests</title>
   </head>
   <body>
+    <div id="root"></div>
     <script type="module">
       // Open /tests/renderer-review.html with the Vite development server.
       import { mockIPC } from '@tauri-apps/api/mocks';
-      const page = new DOMParser().parseFromString(await (await fetch('/')).text(), 'text/html');
-      page.querySelectorAll('script').forEach((script) => script.remove());
-      document.body.replaceWith(page.body);
+      const preview = new URLSearchParams(location.search).has('preview');
       const state = {
-        mode: 'live',
+        mode: preview ? 'preview' : 'live',
         gameReady: true,
         runtimeReady: true,
         runtimeFolder: 'fixture',
@@ -40,7 +39,14 @@
         },
       };
       let events;
+      let stoppedId;
+      let progressChannel;
+      let finishDownload;
+      let packageStatus = 'available';
+      const writes = [];
       let failRead = false;
+      let heldRead;
+      let pauseNextRead = false;
       const verified = {
         status: 'verified',
         kind: 'full',
@@ -51,12 +57,43 @@
         error: null,
       };
       let fullPackage = false;
+      const currentPackage = () => ({
+        status: 'current',
+        kind: 'update',
+        runtimeFolder: 'fixture',
+        installedVersion: 'v1.0.0',
+        release: null,
+        progress: null,
+        error: null,
+      });
       mockIPC((command, args) => {
+        if (
+          [
+            'play_game',
+            'stop_game',
+            'update_settings',
+            'apply_graphics_choice',
+            'change_saves',
+            'change_profile',
+            'install_runtime_package',
+            'check_runtime_package',
+            'watch_session',
+          ].includes(command)
+        ) {
+          writes.push(command);
+        }
         switch (command) {
           case 'watch_session':
             events = args.events;
             return;
           case 'launcher_state':
+            if (pauseNextRead) {
+              pauseNextRead = false;
+              const response = structuredClone(state);
+              return new Promise((resolve) => {
+                heldRead = () => resolve(response);
+              });
+            }
             if (failRead) {
               throw Error('Fixture state read failed');
             }
@@ -73,23 +110,33 @@
             return 'existing';
           case 'install_runtime_package':
             throw { code: 'existingRuntime', message: 'Fixture runtime found.' };
+          case 'download_runtime_package':
+            progressChannel = args.progress;
+            return new Promise((resolve) => {
+              finishDownload = () => {
+                packageStatus = 'verified';
+                resolve({ ...verified, status: packageStatus });
+              };
+            });
           case 'check_runtime_package':
             fullPackage = args.kind === 'full';
+            if (fullPackage) {
+              return { ...verified, status: packageStatus };
+            }
+            return currentPackage();
           case 'runtime_package_state':
             if (fullPackage) {
-              return verified;
+              return { ...verified, status: packageStatus };
             }
-            return {
-              status: 'current',
-              kind: 'update',
-              runtimeFolder: 'fixture',
-              installedVersion: 'v1.0.0',
-              release: null,
-              progress: null,
-              error: null,
-            };
+            return currentPackage();
           case 'apply_graphics_choice':
             Object.assign(state.settings, { profile: 'x', frameRate: 40, streamBudget: '3000' });
+            return structuredClone(state);
+          case 'update_settings':
+            Object.assign(state.settings, args.patch);
+            return structuredClone(state);
+          case 'stop_game':
+            stoppedId = args.id;
             return structuredClone(state);
           case 'play_game':
             Object.assign(state, { gameSession: 'launcherStarted', sessionId: 1 });
@@ -101,7 +148,15 @@
       const outcomes = [];
       const check = (condition, name) => outcomes.push((condition ? 'PASS ' : 'FAIL ') + name);
       const id = (name) => document.getElementById(name);
-      const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const wait = async (test, name) => {
+        const deadline = performance.now() + 4000;
+        while (!test()) {
+          if (performance.now() > deadline) {
+            throw Error('Timed out: ' + name);
+          }
+          await new Promise((resolve) => setTimeout(resolve, 12));
+        }
+      };
       let copied;
       Object.defineProperty(navigator, 'clipboard', {
         value: {
@@ -110,52 +165,143 @@
           },
         },
       });
-      await import('/src/ui.js');
-      await settle();
-      check(
-        id('profile-data-status').textContent.includes('found') && id('runtime-cache-status').textContent.includes('first start'),
-        'Setup reports the player profile data and runtime cache folders',
-      );
-      state.launchCommand = 'settings command';
-      location.hash = 'settings';
-      await new Promise((resolve) => window.addEventListener('hashchange', resolve, { once: true }));
-      await settle();
-      check(id('cmd').textContent === 'settings command', 'Settings shows the current launch command');
-      state.launchCommand = 'updated command';
-      document.querySelector('[data-copy-command]').click();
-      await settle();
-      check(copied === 'updated command', 'Copy uses current runtime settings');
-      document.querySelector('[data-graphics-choice="recommended"]').click();
-      await settle();
-      check(/Series X.*40 FPS.*3000 MiB/i.test(id('status-message').textContent), 'Preset reports the applied settings');
-      id('get-cnf-btn').click();
-      await settle();
-      id('runtime-install').click();
-      await settle();
-      check(
-        !id('runtime-use-existing').hidden && id('runtime-status').textContent === 'Fixture runtime found.',
-        'Existing runtime code offers the selected folder and displays the host message',
-      );
-      id('runtime-dialog').close();
-      id('play').click();
-      await settle();
-      check(id('snapshot-rows').textContent.includes('Automatic'), 'Play shows the new save snapshot');
-      const view = {
-        gameSession: 'idle',
-        sessionId: null,
-        error: null,
-        log: 'fixture log',
-        runtimeFolder: 'fixture',
-        runtimeOperation: 'recoveryRequired',
-      };
-      await events.onmessage(view);
-      check(id('play').disabled, 'Recovery blocks Play');
-      failRead = true;
-      await events.onmessage({ ...view, runtimeOperation: 'idle' });
-      check(
-        !id('play').disabled && id('play-status').textContent === 'Ready to play',
-        'Idle watcher re-enables Play after a failed state read',
-      );
+      async function exercise() {
+        await import('/src/main.tsx');
+        await wait(() => id('profile-data-status')?.textContent.includes('found'), 'Setup');
+        check(
+          id('runtime-cache-status').textContent.includes('first start'),
+          'Setup reports the player profile data and runtime cache folders',
+        );
+        if (preview) {
+          check(
+            !id('preview-note').hidden &&
+              ['play', 'profile-create', 'backup-btn', 'get-cnf-btn', 'frame-rate', 'gpu-refresh'].every((name) => id(name).disabled),
+            'Preview disables writes and Play',
+          );
+          check(writes.length === 0, 'Preview starts no session watcher or package check');
+          return;
+        }
+        await wait(() => events && !id('get-cnf-btn').disabled, 'Live mode');
+        state.launchCommand = 'settings command';
+        document.querySelector('#nav a[href="#settings"]').click();
+        await wait(() => id('cmd').textContent === 'settings command', 'Settings command');
+        check(
+          id('main').dataset.page === 'settings' && document.querySelector('[href="#settings"][aria-current="page"]'),
+          'Settings navigation shows the current command and current link',
+        );
+        state.launchCommand = 'updated command';
+        id('cmd-copy').click();
+        await wait(() => copied === 'updated command', 'Clipboard');
+        check(true, 'Copy uses current runtime settings');
+        id('keyboard-enabled').click();
+        await wait(() => id('settings-confirm').open, 'Input confirmation');
+        check(document.activeElement.value === 'cancel', 'Input confirmation starts on Cancel');
+        id('settings-confirm').querySelector('[value="cancel"]').click();
+        await wait(() => !id('settings-confirm').open, 'Cancel input change');
+        check(!id('keyboard-enabled').checked && !writes.includes('update_settings'), 'Cancelling leaves the input mode unchanged');
+        id('keyboard-enabled').click();
+        await wait(() => id('settings-confirm').open, 'Confirm input change');
+        id('settings-confirm-accept').click();
+        await wait(() => id('keyboard-enabled').checked && state.settings.kbEnabled, 'Saved input mode');
+        check(true, 'Confirmed input mode reaches the host and Settings');
+        history.back();
+        await wait(() => id('main').dataset.page === 'play', 'Back');
+        check(true, 'Back returns to Play');
+        document.querySelector('details.start-options summary').click();
+        document.querySelector('[data-graphics-choice="recommended"]').click();
+        await wait(() => /Series X.*40 FPS.*3000 MiB/i.test(id('status-message').textContent), 'Preset');
+        check(true, 'Preset reports applied settings');
+        id('get-cnf-btn').click();
+        await wait(() => id('runtime-dialog').open && !id('runtime-download').hidden, 'Package dialog');
+        id('runtime-download').click();
+        await wait(() => progressChannel, 'Download');
+        id('runtime-dialog').querySelector('form button').click();
+        await wait(() => !id('runtime-dialog').open, 'Later');
+        progressChannel.onmessage({ received: 512, total: 1024 });
+        id('runtime-details').click();
+        await wait(() => id('runtime-dialog').open && id('runtime-progress').value > 0, 'Reopen progress');
+        check(true, 'Progress updates while the package dialog is closed');
+        finishDownload();
+        await wait(() => !id('runtime-install').hidden && !id('runtime-install').disabled, 'Verified package');
+        id('runtime-install').click();
+        await wait(
+          () => !id('runtime-use-existing').hidden && id('runtime-status').textContent === 'Fixture runtime found.',
+          'Existing runtime',
+        );
+        check(true, 'Existing runtime code offers the selected folder and shows the host message');
+        id('runtime-dialog').close();
+        await wait(() => !id('play').disabled, 'Play ready');
+        id('play').click();
+        await wait(() => id('snapshot-rows').textContent.includes('Automatic'), 'Automatic snapshot');
+        check(true, 'Play shows the new save snapshot');
+        id('stop').click();
+        await wait(() => id('stop-confirm').open, 'Stop confirmation');
+        const view = {
+          gameSession: 'launcherStarted',
+          sessionId: 2,
+          error: null,
+          log: 'fixture log',
+          runtimeFolder: 'fixture',
+          runtimeOperation: 'idle',
+        };
+        events.onmessage(view);
+        await wait(() => id('session-log').textContent === view.log, 'New session log');
+        id('stop-accept').click();
+        await wait(() => stoppedId === 1, 'Stop session ID');
+        check(true, 'Stop confirms the captured session ID');
+        await wait(() => !id('stop').disabled, 'Stop complete');
+        events.onmessage({ ...view, sessionId: null, gameSession: 'external' });
+        await wait(() => id('play-status').textContent === 'External game session', 'External session');
+        check(
+          id('play').disabled && id('stop').hidden && id('profile-create').disabled && id('backup-btn').disabled,
+          'External session blocks conflicting controls',
+        );
+        events.onmessage({ ...view, sessionId: null, gameSession: 'idle', runtimeOperation: 'recoveryRequired' });
+        await wait(() => id('play-status').textContent.includes('recovery'), 'Recovery');
+        check(id('play').disabled, 'Recovery blocks Play');
+        state.launchCommand = 'obsolete command';
+        pauseNextRead = true;
+        id('cmd-copy').click();
+        await wait(() => heldRead, 'Pending command read');
+        events.onmessage({
+          ...view,
+          sessionId: null,
+          gameSession: 'external',
+          runtimeOperation: 'recoveryRequired',
+          log: 'newer observation',
+        });
+        await wait(
+          () => id('session-log').textContent === 'newer observation' && id('play-help').textContent.startsWith('Close the game'),
+          'Session observation',
+        );
+        heldRead();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        check(
+          copied === 'updated command' && id('play-help').textContent.startsWith('Close the game'),
+          'A late command read cannot overwrite a session observation',
+        );
+        failRead = true;
+        await events.onmessage({
+          ...view,
+          sessionId: null,
+          gameSession: 'idle',
+          runtimeOperation: 'idle',
+          runtimeFolder: 'previous fixture',
+        });
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        check(
+          id('play').disabled && id('play-status').textContent.includes('recovery'),
+          'A past folder cannot clear recovery for the selected runtime',
+        );
+        events.onmessage({ ...view, sessionId: null, gameSession: 'idle' });
+        await wait(() => !id('play').disabled && id('status-message').textContent.includes('Fixture state read failed'), 'Idle watcher');
+        check(id('play-status').textContent === 'Ready to play', 'Idle watcher re-enables Play after a failed state read');
+      }
+      try {
+        await exercise();
+      } catch (error) {
+        outcomes.push('FAIL ' + String(error));
+      }
       const results = document.createElement('pre');
       results.id = 'test-results';
       results.textContent = outcomes.join('\n');

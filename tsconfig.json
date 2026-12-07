@@ -11,8 +11,9 @@
     "skipLibCheck": true,
     "noEmit": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": []
+    "types": ["vite/client"],
+    "jsx": "react-jsx"
   },
-  "files": ["eslint.config.js"],
+  "files": ["eslint.config.js", "vite.config.ts"],
   "include": ["src/**/*", "tests/**/*"]
 }
