@@ -13,14 +13,19 @@
     "format:check": "prettier --check \"**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,css,html,json}\"",
     "lint": "eslint . --max-warnings 0",
     "dev": "vite",
-    "build": "vite build",
+    "build": "npm run check && vite build",
     "tauri": "tauri"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@tauri-apps/cli": "2.13.0",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-react-a11y": "3.0.5",
+    "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.13.0",
     "prettier": "3.9.10",
     "typescript": "5.9.3",
@@ -28,6 +33,8 @@
     "vite": "8.4.1"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.13.0"
+    "@tauri-apps/api": "2.13.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

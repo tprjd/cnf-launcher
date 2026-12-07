@@ -12,6 +12,8 @@ npm run lint
 npm run check
 ```
 
+The renderer uses React and strict TypeScript for TSX files. ESLint applies the same React Hooks and JSX accessibility presets as Stickmouse.
+
 Run `npm run format` to apply the Prettier rules. Use LF line endings, two spaces for indentation, single quotes, semicolons, and trailing commas. Use braces for control flow and one variable per declaration. Check JavaScript and TypeScript in strict mode. To format Markdown, pass the file explicitly to Prettier.
 
 ## Rust checks
