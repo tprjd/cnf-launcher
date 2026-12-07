@@ -46,8 +46,11 @@ To include a local default picture on the Play screen, put a WebP file at `targe
 
 To reproduce a local build with the picture, use the same WebP file. Record where it came from and its SHA-256 hash with the build details.
 
+Set `NSIS_PATH` before the build so the installer uses the same NSIS 3.13 tools as the release notices. Tauri downloads these tools if the cache is empty.
+
 ```powershell
 npm run build
+$env:NSIS_PATH = Join-Path $env:LOCALAPPDATA 'tauri/NSIS-3.13'
 npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis
 ```
 
