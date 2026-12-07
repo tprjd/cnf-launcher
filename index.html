@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>CNF Launcher</title>
+  </head>
+  <body>
+    <!-- Screen shell adapted from dexifried/cnf-launcher and ProjectLeonida/Mandy. GPL-3.0-or-later. -->
+    <div
+      class="app"
+      id="app"
+    >
+      <aside class="rail">
+        <a
+          class="logo"
+          href="#play"
+          aria-label="CNF Launcher"
+          >CNF</a
+        >
+        <nav
+          class="lib"
+          aria-label="Library"
+        >
+          <a
+            class="game"
+            href="#play"
+            aria-label="GTA VI through CNF"
+          >
+            <span
+              class="tile"
+              aria-hidden="true"
+              >VI</span
+            >
+            <span class="name">GTA VI</span>
+          </a>
+        </nav>
+        <button
+          class="rail-toggle"
+          type="button"
+          id="rail-toggle"
+          aria-label="Show library names"
+          aria-expanded="false"
+        >
+          »
+        </button>
+      </aside>
+
+      <main
+        id="main"
+        data-page="play"
+      >
+        <header class="top">
+          <nav
+            aria-label="Sections"
+            id="nav"
+          >
+            <a
+              href="#play"
+              aria-current="page"
+              >Play</a
+            >
+            <a href="#settings">Settings</a>
+          </nav>
+          <a
+            class="avatar pmono"
+            href="#profiles"
+            aria-label="Profiles"
+            title="Profiles"
+            >P</a
+          >
+        </header>
+
+        <div
+          class="scroll"
+          id="scroll"
+        >
+          <p
+            class="sample"
+            id="preview-note"
+            hidden
+          >
+            Read-only preview. Folder choices last until you close this window.
+          </p>
+          <p
+            class="sample"
+            id="status-message"
+            role="status"
+            hidden
+          ></p>
+
+          <section
+            id="page-play"
+            data-screen="play"
+            aria-label="Play"
+          >
+            <div class="title">
+              <h1 class="wordmark">GTA VI</h1>
+              <p class="sub">Your Xbox copy, running on this PC (CNF).</p>
+              <div class="cta">
+                <button
+                  class="play"
+                  id="play"
+                  type="button"
+                  disabled
+                >
+                  Play
+                </button>
+                <details class="start-options">
+                  <summary
+                    class="kebab"
+                    aria-label="More for this start"
+                    title="More for this start"
+                  >
+                    <i aria-hidden="true"></i>
+                  </summary>
+                  <div class="menu">
+                    <div class="head">Setup</div>
+                    <button
+                      type="button"
+                      disabled
+                    >
+                      Recommended for this PC
+                    </button>
+                    <button
+                      type="button"
+                      disabled
+                    >
+                      Lightest
+                    </button>
+                    <button
+                      type="button"
+                      disabled
+                    >
+                      Best picture
+                    </button>
+                    <hr />
+                    <button
+                      type="button"
+                      data-copy-command
+                      disabled
+                    >
+                      Copy the command
+                    </button>
+                  </div>
+                </details>
+              </div>
+              <div
+                class="status"
+                role="status"
+              >
+                <b id="play-status">Loading launcher state…</b>
+                <span id="play-help"></span>
+              </div>
+            </div>
+
+            <aside
+              class="setupcard"
+              aria-labelledby="setup-title"
+            >
+              <h2
+                class="label"
+                id="setup-title"
+              >
+                Setup
+              </h2>
+              <ul
+                class="rows"
+                id="checks"
+              >
+                <li>
+                  <span class="grow">
+                    <b>Game folder</b>
+                    <small data-folder-label="game">Choose the folder with game_scarlett_master.exe in it.</small>
+                  </span>
+                  <button
+                    class="btn"
+                    type="button"
+                    data-browse="game"
+                    aria-label="Browse for the game folder"
+                    disabled
+                  >
+                    Browse
+                  </button>
+                </li>
+                <li>
+                  <span class="grow">
+                    <b>CNF folder</b>
+                    <small data-folder-label="runtime">Choose the folder with bin\larp.exe in it.</small>
+                  </span>
+                  <button
+                    class="btn"
+                    type="button"
+                    data-browse="runtime"
+                    aria-label="Browse for the CNF folder"
+                    disabled
+                  >
+                    Browse
+                  </button>
+                </li>
+                <li>
+                  <span class="grow"><b>Saves and cache</b><small>Status is unavailable in this build.</small></span>
+                </li>
+              </ul>
+              <div class="row">
+                <button
+                  class="btn"
+                  type="button"
+                  id="find-game-btn"
+                  disabled
+                >
+                  Find my game
+                </button>
+                <button
+                  class="btn"
+                  type="button"
+                  id="find-larp-btn"
+                  disabled
+                >
+                  Find my CNF
+                </button>
+                <button
+                  class="btn light"
+                  type="button"
+                  id="get-cnf-btn"
+                  disabled
+                >
+                  Download CNF
+                </button>
+              </div>
+            </aside>
+          </section>
+
+          <section
+            class="page"
+            id="page-settings"
+            data-screen="settings"
+            hidden
+          >
+            <header class="page-head">
+              <h1>Settings</h1>
+              <p id="settings-where">Settings changes are unavailable in this build.</p>
+              <div class="row">
+                <a
+                  class="btn"
+                  href="#profiles"
+                  >Profiles</a
+                >
+                <a
+                  class="btn quiet"
+                  href="#about"
+                  >About this launcher</a
+                >
+              </div>
+            </header>
+            <div class="settings">
+              <div
+                class="groups"
+                id="groups"
+              >
+                <div class="optimize-row">
+                  <button
+                    class="btn light"
+                    type="button"
+                    id="opt-btn"
+                    disabled
+                  >
+                    Auto-optimize (experimental)
+                  </button>
+                  <button
+                    class="btn"
+                    type="button"
+                    id="reset-btn"
+                    disabled
+                  >
+                    Reset settings…
+                  </button>
+                </div>
+                <section
+                  id="settings-folders"
+                  aria-labelledby="settings-folders-title"
+                >
+                  <h2
+                    class="label"
+                    id="settings-folders-title"
+                  >
+                    Folders
+                  </h2>
+                  <ul class="rows">
+                    <li>
+                      <span class="grow"><b>Game folder</b><small data-folder-label="game">No folder selected</small></span>
+                      <button
+                        class="btn"
+                        type="button"
+                        data-browse="game"
+                        aria-label="Browse for the game folder"
+                        disabled
+                      >
+                        Browse
+                      </button>
+                    </li>
+                    <li>
+                      <span class="grow"><b>CNF folder</b><small data-folder-label="runtime">No folder selected</small></span>
+                      <button
+                        class="btn"
+                        type="button"
+                        data-browse="runtime"
+                        aria-label="Browse for the CNF folder"
+                        disabled
+                      >
+                        Browse
+                      </button>
+                    </li>
+                  </ul>
+                </section>
+                <section
+                  id="settings-performance"
+                  aria-labelledby="settings-performance-title"
+                >
+                  <h2
+                    class="label"
+                    id="settings-performance-title"
+                  >
+                    Performance
+                  </h2>
+                  <ul class="rows">
+                    <li>
+                      <span class="grow">Console profile</span
+                      ><button
+                        class="btn"
+                        type="button"
+                        disabled
+                      >
+                        Series S
+                      </button>
+                    </li>
+                    <li>
+                      <span class="grow">Frame rate</span
+                      ><button
+                        class="btn"
+                        type="button"
+                        disabled
+                      >
+                        60 FPS
+                      </button>
+                    </li>
+                    <li>
+                      <span class="grow">Texture memory</span
+                      ><button
+                        class="btn"
+                        type="button"
+                        disabled
+                      >
+                        Automatic
+                      </button>
+                    </li>
+                  </ul>
+                </section>
+                <section
+                  id="settings-controls"
+                  aria-labelledby="settings-controls-title"
+                >
+                  <h2
+                    class="label"
+                    id="settings-controls-title"
+                  >
+                    Controls
+                  </h2>
+                  <ul class="rows">
+                    <li>
+                      <span class="grow">Mouse and keyboard controls</span
+                      ><button
+                        class="btn"
+                        type="button"
+                        disabled
+                      >
+                        Off
+                      </button>
+                    </li>
+                    <li>
+                      <span class="grow">Mouse camera</span
+                      ><button
+                        class="btn"
+                        type="button"
+                        disabled
+                      >
+                        Direct 1:1
+                      </button>
+                    </li>
+                  </ul>
+                </section>
+                <section
+                  id="settings-start"
+                  aria-labelledby="settings-start-title"
+                >
+                  <h2
+                    class="label"
+                    id="settings-start-title"
+                  >
+                    Start
+                  </h2>
+                  <ul class="rows">
+                    <li>
+                      <span class="grow">Skip intro</span
+                      ><button
+                        class="btn"
+                        type="button"
+                        disabled
+                      >
+                        On
+                      </button>
+                    </li>
+                  </ul>
+                </section>
+                <section
+                  id="settings-launcher"
+                  aria-labelledby="settings-launcher-title"
+                >
+                  <h2
+                    class="label"
+                    id="settings-launcher-title"
+                  >
+                    Launcher
+                  </h2>
+                  <ul class="rows">
+                    <li>
+                      <span class="grow">Background picture</span
+                      ><button
+                        class="btn"
+                        type="button"
+                        disabled
+                      >
+                        Browse
+                      </button>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+              <aside
+                class="summary"
+                aria-labelledby="summary-title"
+              >
+                <h2
+                  class="label"
+                  id="summary-title"
+                >
+                  This start
+                </h2>
+                <pre
+                  class="cmd"
+                  id="cmd"
+                >
+Choose a game folder and CNF folder to see the command.</pre>
+                <button
+                  class="btn"
+                  id="cmd-copy"
+                  type="button"
+                  data-copy-command
+                  disabled
+                >
+                  Copy the command
+                </button>
+              </aside>
+            </div>
+          </section>
+
+          <section
+            class="page"
+            id="page-profiles"
+            data-screen="profiles"
+            hidden
+          >
+            <header class="page-head">
+              <h1>Profiles</h1>
+              <p>Each profile has its own saves. Your original saves stay in “Player 1”.</p>
+              <div class="row">
+                <a
+                  class="btn quiet"
+                  href="#settings"
+                  >Back to Settings</a
+                >
+              </div>
+            </header>
+            <div class="groups">
+              <section
+                id="profiles-list"
+                aria-labelledby="profiles-list-title"
+              >
+                <h2
+                  class="label"
+                  id="profiles-list-title"
+                >
+                  Player profiles
+                </h2>
+                <ul
+                  class="rows"
+                  id="profile-rows"
+                >
+                  <li><span class="grow">No profiles yet.</span></li>
+                </ul>
+                <div class="profile-new">
+                  <label
+                    for="profile-name"
+                    class="visually-hidden"
+                    >New profile name</label
+                  >
+                  <input
+                    type="text"
+                    id="profile-name"
+                    placeholder="New profile name"
+                    disabled
+                  />
+                  <button
+                    class="btn"
+                    type="button"
+                    id="profile-create"
+                    disabled
+                  >
+                    Create profile
+                  </button>
+                </div>
+              </section>
+              <section
+                id="profiles-saves"
+                aria-labelledby="profiles-saves-title"
+              >
+                <h2
+                  class="label"
+                  id="profiles-saves-title"
+                >
+                  Saves
+                </h2>
+                <ul
+                  class="rows"
+                  id="snapshot-rows"
+                >
+                  <li><span class="grow">No save snapshots yet.</span></li>
+                </ul>
+                <div class="profile-new">
+                  <button
+                    class="btn"
+                    type="button"
+                    id="backup-btn"
+                    disabled
+                  >
+                    Back up saves now
+                  </button>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section
+            class="page"
+            id="page-about"
+            data-screen="about"
+            hidden
+          >
+            <header class="page-head">
+              <h1>About</h1>
+              <div class="row">
+                <a
+                  class="btn quiet"
+                  href="#settings"
+                  >Back to Settings</a
+                >
+                <button
+                  class="btn"
+                  type="button"
+                  id="update-check"
+                  disabled
+                >
+                  Check for updates
+                </button>
+              </div>
+            </header>
+            <div class="prose">
+              <p>CNF Launcher opens your own copy of the game with the CNF runtime.</p>
+              <h2 class="label">Built on the work of others</h2>
+              <ul>
+                <li>CNF/larp by gamingwithhomie and contributors</li>
+                <li>CNF Launcher by dexifried and contributors</li>
+                <li>Mandy (Leonida) by ProjectLeonida</li>
+              </ul>
+              <p>License GPL-3.0-or-later.</p>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <script
+      type="module"
+      src="/src/ui.js"
+    ></script>
+  </body>
+</html>
