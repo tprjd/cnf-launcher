@@ -3,6 +3,9 @@ use std::{env, fs, process, thread, time::Duration};
 
 fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "nv-profile") {
+        return;
+    }
     if args.first().is_some_and(|s| s == "child") {
         println!("synthetic child {}", process::id());
         fs::write("child.pid", process::id().to_string()).unwrap();
