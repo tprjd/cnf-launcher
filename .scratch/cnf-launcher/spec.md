@@ -1,6 +1,6 @@
 # CNF Launcher Rust rewrite
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
