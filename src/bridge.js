@@ -4,7 +4,8 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 
 /** @typedef {'game' | 'runtime'} FolderKind */
 /** @typedef {'idle' | 'launcherStarted' | 'external' | 'unavailable'} SessionStatus */
-/** @typedef {{gameSession: SessionStatus, sessionId: number | null, error: string | null, log: string, runtimeFolder: string | null}} SessionView */
+/** @typedef {'idle' | 'installing' | 'recoveryRequired'} RuntimeOperation */
+/** @typedef {{gameSession: SessionStatus, sessionId: number | null, error: string | null, log: string, runtimeFolder: string | null, runtimeOperation: RuntimeOperation}} SessionView */
 /** @typedef {{id: string, name: string, avatar: string}} PlayerProfile */
 /** @typedef {'default' | 'jason' | 'lucia'} AvatarPreset */
 /** @typedef {{id: string, kind: 'auto' | 'manual' | 'pre-restore', stamp: string, archived: boolean}} SaveSnapshot */
@@ -34,7 +35,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
  *   gameSession: SessionStatus,
  *   sessionId: number | null,
  *   sessionError: string | null,
- *   runtimeOperation: 'idle',
+ *   runtimeOperation: RuntimeOperation,
  *   launchCommand: string | null,
  * }} LauncherState
  */

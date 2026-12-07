@@ -34,6 +34,7 @@ impl AppState {
     pub(super) fn check_selected(&self, settings: &Settings) -> Result<(), LauncherError> {
         if let Some(runtime) = &settings.runtime_folder {
             self.sessions.require_idle(runtime)?;
+            self.require_recovered(runtime)?;
         }
         Ok(())
     }
@@ -84,6 +85,7 @@ impl AppState {
     fn launch_selected(&self) -> Result<(), LauncherError> {
         let settings = self.settings_guard()?.clone();
         let plan = launch::plan(&settings, launch::controller_connected())?;
+        self.require_recovered(&plan.cwd)?;
         self.sessions.require_idle(&plan.cwd)?;
         let note = settings.auto_backup.then(|| {
             let backup = || {
@@ -122,7 +124,13 @@ impl AppState {
     pub fn session_view(&self) -> Result<SessionView, LauncherError> {
         self.require_live()?;
         let runtime = self.settings_guard()?.runtime_folder.clone();
-        let (game_session, session_id, error) = self.session_status(runtime.as_deref());
+        let recovery_error = self
+            .retry_recovery(runtime.as_deref())
+            .err()
+            .map(|error| error.0);
+        let runtime_operation = self.runtime_operation(runtime.as_deref());
+        let (game_session, session_id, session_error) = self.session_status(runtime.as_deref());
+        let error = recovery_error.or(session_error);
         let log = runtime.as_deref().map(session::log_tail).transpose();
         let (log, error) = match log {
             Ok(text) => (text.unwrap_or_default(), error),
@@ -130,6 +138,7 @@ impl AppState {
         };
         Ok(SessionView {
             game_session,
+            runtime_operation,
             session_id,
             error,
             log,
@@ -141,6 +150,7 @@ impl AppState {
 #[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionView {
+    pub runtime_operation: super::RuntimeOperation,
     pub game_session: SessionStatus,
     pub session_id: Option<u64>,
     pub error: Option<String>,

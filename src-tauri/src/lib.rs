@@ -73,7 +73,9 @@ pub fn run() {
             app::update_settings,
             runtime::runtime_package_state,
             runtime::check_runtime_package,
-            runtime::download_runtime_package
+            runtime::download_runtime_package,
+            app::runtime_actions::pick_runtime_install_folder,
+            runtime::install_runtime_package
         ])
         .setup(move |app| {
             let state = match mode {

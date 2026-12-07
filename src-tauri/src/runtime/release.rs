@@ -321,7 +321,7 @@ fn verify_transfer(
     Ok(())
 }
 
-fn version(text: &str) -> Option<(u64, u64, u64)> {
+pub(super) fn version(text: &str) -> Option<(u64, u64, u64)> {
     let parts = VERSION.captures(text)?;
     Some((
         parts[1].parse().ok()?,

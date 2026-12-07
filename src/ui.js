@@ -3,7 +3,7 @@
 import './styles.css';
 import { browseFolder, discoverFolders, launcherState, selectFolder, updateSettings, playGame, stopGame, watchSession } from './bridge.js';
 import { setupProfiles } from './profiles-ui.js';
-import { setRuntimeContext } from './runtime.js';
+import { recoveryMessage, setRuntimeContext, setupRuntimeInstall } from './runtime.js';
 
 const screens = document.querySelectorAll('[data-screen]');
 const navigation = document.querySelectorAll('#nav a');
@@ -34,6 +34,12 @@ const profiles = setupProfiles({
   },
   runAction: runSettingsAction,
   showStatus,
+});
+setupRuntimeInstall({
+  runAction: runSettingsAction,
+  setState: (next) => {
+    state = next;
+  },
 });
 
 /**
@@ -89,7 +95,7 @@ function render() {
   }
 
   const preview = state.mode === 'preview';
-  setRuntimeContext(state.mode, state.runtimeReady ? state.runtimeFolder : null);
+  setRuntimeContext(state);
   element('preview-note').hidden = !preview;
   renderSession();
   element('settings-where').textContent = preview ? 'Read-only settings.' : '';
@@ -140,13 +146,23 @@ function renderSession() {
   const preview = state.mode === 'preview';
   const owned = state.gameSession === 'launcherStarted';
   const external = state.gameSession === 'external';
+  const recovering = state.runtimeOperation === 'recoveryRequired';
+  const installing = state.runtimeOperation === 'installing';
   const labels = {
     idle: state.launchCommand ? 'Ready to play' : 'Setup required',
     launcherStarted: 'Game running',
     external: 'External game session',
     unavailable: 'Cannot check the game session',
   };
-  element('play-status').textContent = preview ? 'Preview mode' : labels[state.gameSession];
+  let heading = labels[state.gameSession];
+  if (preview) {
+    heading = 'Preview mode';
+  } else if (recovering) {
+    heading = 'CNF runtime recovery required';
+  } else if (installing) {
+    heading = 'Installing CNF runtime';
+  }
+  element('play-status').textContent = heading;
   element('play-help').textContent =
     state.sessionError ||
     (external
@@ -156,6 +172,11 @@ function renderSession() {
         : state.launchCommand
           ? ''
           : 'Choose the game folder and CNF folder.');
+  if (recovering) {
+    element('play-help').textContent = recoveryMessage(state.gameSession);
+  } else if (installing) {
+    element('play-help').textContent = 'Wait for installation to finish.';
+  }
   element('play').hidden = owned;
   element('stop').hidden = !owned;
   element('session-drawer').hidden = preview || !state.runtimeFolder;
@@ -164,23 +185,24 @@ function renderSession() {
 function refreshControls() {
   const unavailable = busy || !state;
   const active = state?.gameSession !== 'idle';
-  element('play').toggleAttribute(
-    'disabled',
-    unavailable || active || state?.mode !== 'live' || !state?.launchCommand || state.runtimeOperation !== 'idle',
-  );
+  const changingRuntime = state?.runtimeOperation !== 'idle';
+  element('play').toggleAttribute('disabled', unavailable || active || state?.mode !== 'live' || !state?.launchCommand || changingRuntime);
   element('stop').toggleAttribute('disabled', unavailable || state?.gameSession !== 'launcherStarted');
   for (const button of browseButtons) {
-    button.toggleAttribute('disabled', unavailable || active);
+    button.toggleAttribute('disabled', unavailable || active || changingRuntime);
   }
   for (const id of ['find-game-btn', 'find-larp-btn']) {
     element(id).toggleAttribute('disabled', unavailable);
   }
   for (const button of element('folder-candidates').querySelectorAll('button')) {
-    button.disabled = unavailable || active;
+    button.disabled = unavailable || active || changingRuntime;
   }
   for (const [id, key] of settingsFields) {
     settingsField(id).disabled =
-      unavailable || state?.mode === 'preview' || (key === 'kbEnabled' && active) || (runtimeFields.has(key) && !state?.runtimeReady);
+      unavailable ||
+      state?.mode === 'preview' ||
+      (key === 'kbEnabled' && active) ||
+      (runtimeFields.has(key) && (!state?.runtimeReady || changingRuntime));
   }
   profiles.refreshControls(busy);
 }
@@ -345,26 +367,53 @@ window.addEventListener('keydown', (event) => {
 });
 showPage();
 
+let sessionRevision = 0;
+
 try {
   state = await launcherState();
   render();
   refreshControls();
   if (state.mode === 'live') {
-    await watchSession((view) => {
-      if (!state || state.runtimeFolder !== view.runtimeFolder) {
+    await watchSession(async (view) => {
+      if (!state) {
         return;
       }
-      const changed = state.gameSession !== view.gameSession || state.sessionError !== view.error;
-      state.gameSession = view.gameSession;
-      state.sessionId = view.sessionId;
-      state.sessionError = view.error;
-      const log = element('session-log');
-      const follow = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
-      log.textContent = view.log || 'No play log yet.';
-      if (follow) {
-        log.scrollTop = log.scrollHeight;
+      const current = state;
+      const sameFolder = current.runtimeFolder === view.runtimeFolder;
+      const operationChanged = current.runtimeOperation !== view.runtimeOperation;
+      const operationFinished = operationChanged && view.runtimeOperation === 'idle';
+      if (!sameFolder && !operationFinished) {
+        return;
+      }
+      const revision = ++sessionRevision;
+      const changed = operationChanged || current.gameSession !== view.gameSession || current.sessionError !== view.error;
+      if (sameFolder) {
+        current.gameSession = view.gameSession;
+        current.sessionId = view.sessionId;
+        current.sessionError = view.error;
+        const log = element('session-log');
+        const follow = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
+        log.textContent = view.log || 'No play log yet.';
+        if (follow) {
+          log.scrollTop = log.scrollHeight;
+        }
+      }
+      if (operationFinished) {
+        try {
+          const next = await launcherState();
+          if (state === current && sessionRevision === revision) {
+            state = next;
+            render();
+            refreshControls();
+          }
+        } catch (error) {
+          showError(error);
+        }
+        return;
       }
       if (changed) {
+        state.runtimeOperation = view.runtimeOperation;
+        setRuntimeContext(state);
         renderSession();
         refreshControls();
       }

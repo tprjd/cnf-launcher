@@ -1,6 +1,12 @@
 {
   "identifier": "runtime-packages",
-  "description": "Allow the live launcher to check and download CNF runtime packages.",
+  "description": "Allow the live launcher to check, download, and install CNF runtime packages.",
   "windows": ["main"],
-  "permissions": ["allow-runtime-package-state", "allow-check-runtime-package", "allow-download-runtime-package"]
+  "permissions": [
+    "allow-runtime-package-state",
+    "allow-check-runtime-package",
+    "allow-download-runtime-package",
+    "allow-pick-runtime-install-folder",
+    "allow-install-runtime-package"
+  ]
 }

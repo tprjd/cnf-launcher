@@ -10,6 +10,7 @@ use crate::launch;
 use crate::settings::{self, LauncherError, Settings, SettingsPatch};
 
 pub mod profile_actions;
+pub mod runtime_actions;
 pub mod session_actions;
 use crate::session::{SessionManager, SessionStatus};
 use std::sync::atomic::{AtomicBool, AtomicU64};
@@ -59,10 +60,12 @@ pub struct LauncherState {
     pub launch_command: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RuntimeOperation {
     Idle,
+    Installing,
+    RecoveryRequired,
 }
 
 pub struct AppState {
@@ -71,6 +74,7 @@ pub struct AppState {
     sessions: SessionManager,
     operation: Mutex<()>,
     starting: AtomicBool,
+    installing: AtomicBool,
     subscription: AtomicU64,
 }
 
@@ -82,17 +86,26 @@ impl AppState {
             sessions: SessionManager::default(),
             operation: Mutex::default(),
             starting: AtomicBool::default(),
+            installing: AtomicBool::default(),
             subscription: AtomicU64::default(),
         }
     }
 
     pub fn with_app_data(mode: AppMode, app_data: &Path) -> Result<Self, LauncherError> {
         match mode {
-            AppMode::Live => Ok(Self {
-                mode,
-                settings: Mutex::new(settings::load(app_data)?),
-                ..Self::new(mode)
-            }),
+            AppMode::Live => {
+                let settings = settings::load(app_data)?;
+                let runtime = settings.runtime_folder.clone();
+                let state = Self {
+                    mode,
+                    settings: Mutex::new(settings),
+                    ..Self::new(mode)
+                };
+                // Keep the window available if recovery is deferred or a file is locked.
+                // The live session watcher retries and shows the error while Play stays disabled.
+                let _ = state.retry_recovery(runtime.as_deref());
+                Ok(state)
+            }
             AppMode::Preview => Ok(Self::new(mode)),
         }
     }
@@ -137,7 +150,7 @@ impl AppState {
             game_session,
             session_id,
             session_error,
-            runtime_operation: RuntimeOperation::Idle,
+            runtime_operation: self.runtime_operation(settings.runtime_folder.as_deref()),
             launch_command,
         })
     }
