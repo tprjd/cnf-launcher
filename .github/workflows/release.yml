@@ -74,6 +74,9 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
           cargo clippy --manifest-path src-tauri/Cargo.toml --locked --workspace --all-targets -- -D warnings
+          # Runtime install tests require a full path instead of the default 8.3 alias.
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
           cargo test --manifest-path src-tauri/Cargo.toml --locked --workspace
 
       - name: Build the NSIS installer
