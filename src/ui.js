@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import './styles.css';
-import { browseFolder, launcherState } from './bridge.js';
+import { browseFolder, discoverFolders, launcherState, selectFolder, updateSettings } from './bridge.js';
 import { setRuntimeContext } from './runtime.js';
 
 const screens = document.querySelectorAll('[data-screen]');
@@ -12,6 +12,19 @@ const startOptions = document.querySelector('details.start-options');
 
 /** @type {import('./bridge.js').LauncherState | undefined} */
 let state;
+/** @type {Array<[string, keyof import('./bridge.js').EditableSettings]>} */
+const settingsFields = [
+  ['console-profile', 'profile'],
+  ['frame-rate', 'frameRate'],
+  ['stream-budget', 'streamBudget'],
+  ['keyboard-enabled', 'kbEnabled'],
+  ['mouse-camera', 'mouseCamera'],
+  ['skip-intro', 'skipIntro'],
+  ['auto-backup', 'autoBackup'],
+];
+
+const runtimeFields = new Set(['frameRate', 'streamBudget', 'kbEnabled']);
+let busy = false;
 
 /**
  * @param {string} id
@@ -65,33 +78,114 @@ function render() {
   }
 
   const preview = state.mode === 'preview';
-  setRuntimeContext(state.mode, state.runtimeFolder);
+  setRuntimeContext(state.mode, state.runtimeReady ? state.runtimeFolder : null);
   element('preview-note').hidden = !preview;
   element('play-status').textContent = preview ? 'Preview mode' : 'Play is unavailable in this build';
   element('play-help').textContent = state.launchCommand
     ? 'Open Settings to review the launch command.'
     : 'Choose the game folder and CNF folder.';
-  element('settings-where').textContent = preview
-    ? 'Read-only settings. You can inspect folders and view the command for the default settings.'
-    : 'Settings changes are unavailable in this build. You can inspect folders for this window.';
+  element('settings-where').textContent = preview ? 'Read-only settings.' : '';
+  element('settings-where').hidden = !preview;
+  element('runtime-version').textContent = state.runtimeReady ? (state.runtimeVersion ?? 'Unknown version') : 'Choose the CNF folder.';
 
   for (const label of document.querySelectorAll('[data-folder-label]')) {
-    const path = label.getAttribute('data-folder-label') === 'game' ? state.gameFolder : state.runtimeFolder;
-    if (path) {
-      label.textContent = path;
-    }
+    const isGame = label.getAttribute('data-folder-label') === 'game';
+    const path = isGame ? state.gameFolder : state.runtimeFolder;
+    const ready = isGame ? state.gameReady : state.runtimeReady;
+    const marker = isGame ? 'game_scarlett_master.exe' : 'bin\\larp.exe';
+    label.textContent = path
+      ? ready
+        ? path
+        : `${path} is unavailable. Choose a folder with ${marker}.`
+      : `Choose the folder with ${marker} in it.`;
   }
 
+  for (const [id, key] of settingsFields) {
+    const field = settingsField(id);
+    const value = state.settings[key];
+    if (field instanceof HTMLInputElement && field.type === 'checkbox') {
+      field.checked = Boolean(value);
+    } else {
+      field.value = String(value);
+    }
+  }
   element('cmd').textContent = state.launchCommand ?? 'Choose a game folder and CNF folder to see the command.';
   for (const button of copyButtons) {
     button.toggleAttribute('disabled', !state.launchCommand);
   }
 }
 
-/** @param {boolean} disabled */
-function disableBrowse(disabled) {
+/** @param {string} id */
+function settingsField(id) {
+  const field = element(id);
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement)) {
+    throw new Error('Unsupported settings field.');
+  }
+  return field;
+}
+
+function refreshControls() {
+  const unavailable = busy || !state;
   for (const button of browseButtons) {
-    button.toggleAttribute('disabled', disabled);
+    button.toggleAttribute('disabled', unavailable);
+  }
+  for (const id of ['find-game-btn', 'find-larp-btn']) {
+    element(id).toggleAttribute('disabled', unavailable);
+  }
+  for (const button of element('folder-candidates').querySelectorAll('button')) {
+    button.disabled = unavailable;
+  }
+  for (const [id, key] of settingsFields) {
+    settingsField(id).disabled = unavailable || state?.mode === 'preview' || (runtimeFields.has(key) && !state?.runtimeReady);
+  }
+}
+
+/** @param {() => Promise<void>} action */
+async function runSettingsAction(action) {
+  if (busy) {
+    return;
+  }
+  showStatus('');
+  busy = true;
+  refreshControls();
+  try {
+    await action();
+  } catch (error) {
+    showError(error);
+  } finally {
+    busy = false;
+    render();
+    refreshControls();
+  }
+}
+
+/**
+ * @param {import('./bridge.js').FolderKind} kind
+ * @param {string[]} paths
+ */
+function showCandidates(kind, paths) {
+  const list = element('folder-candidates');
+  list.replaceChildren();
+  list.hidden = paths.length === 0;
+  for (const path of paths) {
+    const row = document.createElement('li');
+    const label = document.createElement('span');
+    label.className = 'grow folder-candidate';
+    label.textContent = path;
+    const button = document.createElement('button');
+    button.className = 'btn';
+    button.type = 'button';
+    button.textContent = 'Choose';
+    button.setAttribute('aria-label', 'Choose ' + path);
+    button.addEventListener('click', () =>
+      runSettingsAction(async () => {
+        state = await selectFolder(kind, path);
+        showCandidates(kind, []);
+        element(kind === 'game' ? 'find-game-btn' : 'find-larp-btn').focus();
+      }),
+    );
+    row.append(label, button);
+    list.append(row);
   }
 }
 
@@ -100,20 +194,50 @@ for (const button of browseButtons) {
   if (kind !== 'game' && kind !== 'runtime') {
     throw new Error('Unsupported folder kind.');
   }
-  button.addEventListener('click', async () => {
-    showStatus('');
-    disableBrowse(true);
-    try {
+  button.addEventListener('click', () =>
+    runSettingsAction(async () => {
       state = await browseFolder(kind);
-      render();
-    } catch (error) {
-      showError(error);
-    } finally {
-      disableBrowse(false);
-    }
-  });
+      showCandidates(kind, []);
+    }),
+  );
 }
 
+/** @type {Array<[string, import('./bridge.js').FolderKind]>} */
+const findButtons = [
+  ['find-game-btn', 'game'],
+  ['find-larp-btn', 'runtime'],
+];
+for (const [id, kind] of findButtons) {
+  element(id).addEventListener('click', () =>
+    runSettingsAction(async () => {
+      showCandidates(kind, []);
+      showStatus('Searching for folders…');
+      const paths = await discoverFolders(kind);
+      showCandidates(kind, paths);
+      showStatus(paths.length ? 'Choose a detected folder.' : 'No folders found. Use Browse to choose a folder.');
+    }),
+  );
+}
+
+for (const [id, key] of settingsFields) {
+  const field = settingsField(id);
+  field.addEventListener('change', () => {
+    if (!field.reportValidity() || !state) {
+      return;
+    }
+    const current = state.settings[key];
+    const value =
+      field instanceof HTMLInputElement && field.type === 'checkbox'
+        ? field.checked
+        : typeof current === 'number'
+          ? Number(field.value)
+          : field.value;
+    void runSettingsAction(async () => {
+      state = await updateSettings({ [key]: value });
+      showStatus('Settings saved.');
+    });
+  });
+}
 for (const button of copyButtons) {
   button.addEventListener('click', async () => {
     if (!state?.launchCommand) {
@@ -151,7 +275,7 @@ showPage();
 try {
   state = await launcherState();
   render();
-  disableBrowse(false);
+  refreshControls();
 } catch (error) {
   element('play-status').textContent = 'Launcher state is unavailable';
   showError(error);

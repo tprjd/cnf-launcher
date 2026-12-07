@@ -1,0 +1,6 @@
+{
+  "identifier": "launcher-settings",
+  "description": "Allow the live launcher window to change settings.",
+  "windows": ["main"],
+  "permissions": ["allow-update-settings"]
+}

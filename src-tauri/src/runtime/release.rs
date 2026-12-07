@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
+pub use crate::settings::runtime_version as installed_version;
+
 use super::{LauncherError, PackageKind};
 
 const LATEST_URL: &str = "https://api.github.com/repos/gamingwithhomie/larp/releases/latest";
@@ -119,8 +121,9 @@ impl VerifiedPackage {
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
+            use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
             // Share only read access so the verified handle can be used for extraction.
-            const FILE_SHARE_READ: u32 = 1;
             options.share_mode(FILE_SHARE_READ);
         }
         let mut file = options
@@ -231,18 +234,6 @@ pub fn select(metadata: &str, kind: PackageKind) -> Result<ReleaseAsset, Launche
     })
 }
 
-pub fn installed_version(runtime: &Path) -> Option<String> {
-    let mut head = Vec::new();
-    File::open(runtime.join("BUILD.txt"))
-        .ok()?
-        .take(4096)
-        .read_to_end(&mut head)
-        .ok()?;
-    let text = String::from_utf8_lossy(&head);
-    let (major, minor, patch) = version(&text)?;
-    Some(format!("v{major}.{minor}.{patch}"))
-}
-
 pub fn download_verified(
     asset: &ReleaseAsset,
     staging: &Path,
@@ -286,7 +277,7 @@ pub fn stage_verified(
 }
 
 fn stage_error(error: io::Error) -> LauncherError {
-    format!("Cannot stage the CNF package. {error}")
+    LauncherError(format!("Cannot stage the CNF package. {error}"))
 }
 
 fn verify_transfer(
@@ -303,7 +294,11 @@ fn verify_transfer(
             Ok(0) => break,
             Ok(count) => count,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(format!("Cannot read the CNF package. {error}")),
+            Err(error) => {
+                return Err(LauncherError(format!(
+                    "Cannot read the CNF package. {error}"
+                )));
+            }
         };
         received += count as u64;
         if received > asset.size {
@@ -342,7 +337,11 @@ fn client() -> Result<Client, LauncherError> {
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(60))
         .build()
-        .map_err(|error| format!("Cannot set up the CNF download connection. {error}"))
+        .map_err(|error| {
+            LauncherError(format!(
+                "Cannot set up the CNF download connection. {error}"
+            ))
+        })
 }
 
 fn clean_note(text: &str, limit: usize) -> String {

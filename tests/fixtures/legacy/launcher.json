@@ -1,0 +1,9 @@
+{
+  "profile": "x",
+  "frame_rate": "30",
+  "stream_budget": "default",
+  "kb_enabled": false,
+  "unowned": { "keep": true },
+  "profiles": [{ "id": "default", "name": "Player 1", "avatar": "", "extra": true }],
+  "active_profile": "default"
+}

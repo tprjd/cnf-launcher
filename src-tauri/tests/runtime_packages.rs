@@ -60,7 +60,7 @@ fn requires_a_published_sha256_checksum() {
     ] {
         let metadata = RELEASE.replace(published, digest);
         let error = release::select(&metadata, PackageKind::Update).unwrap_err();
-        assert!(error.contains(expected), "{error}");
+        assert!(error.to_string().contains(expected), "{error}");
     }
 }
 
@@ -115,7 +115,7 @@ fn verifies_the_bound_package_and_rejects_changes_to_the_staged_archive() {
     changed[5] = 1;
     fs::write(package.path(), changed).unwrap();
     let error = package.open_verified().unwrap_err();
-    assert!(error.contains("SHA-256"), "{error}");
+    assert!(error.to_string().contains("SHA-256"), "{error}");
 }
 
 #[test]
@@ -130,11 +130,11 @@ fn failed_transfers_leave_no_staged_file_or_runtime_changes() {
     let asset = release::select(RELEASE, PackageKind::Update).unwrap();
     let broken_stream = (&EMPTY_ZIP[..10]).chain(BrokenConnection);
     let error = release::stage_verified(&asset, &staging, broken_stream, |_| {}).unwrap_err();
-    assert!(error.contains("connection lost"), "{error}");
+    assert!(error.to_string().contains("connection lost"), "{error}");
     let error = release::stage_verified(&asset, &staging, &EMPTY_ZIP[..10], |_| {}).unwrap_err();
-    assert!(error.contains("size"), "{error}");
+    assert!(error.to_string().contains("size"), "{error}");
     let error = release::stage_verified(&asset, &staging, &[0; 22][..], |_| {}).unwrap_err();
-    assert!(error.contains("SHA-256"), "{error}");
+    assert!(error.to_string().contains("SHA-256"), "{error}");
 
     assert!(fs::read_dir(staging).unwrap().next().is_none());
     assert_eq!(fs::read(build).unwrap(), b"CNF v1.2.3");

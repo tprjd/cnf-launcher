@@ -1,1 +1,2 @@
 * text=auto eol=lf
+tests/fixtures/legacy/*.ini -text whitespace=cr-at-eol

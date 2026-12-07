@@ -6,14 +6,14 @@ use serde::{Deserialize, Serialize};
 use tauri::{Manager, State, ipc::Channel};
 
 use crate::app::AppState;
-use crate::launch::RUNTIME_EXE;
+use crate::settings::FolderKind;
 
 use release::{DownloadProgress, ReleaseAsset};
 
 pub mod release;
 pub use release::VerifiedPackage;
 
-pub type LauncherError = String;
+pub use crate::settings::LauncherError;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,7 +61,7 @@ impl PackageState {
 
     fn fail(&mut self, error: LauncherError) {
         self.status = PackageStatus::Failed;
-        self.error = Some(error);
+        self.error = Some(error.0);
     }
 }
 
@@ -104,7 +104,7 @@ pub async fn check_runtime_package(
         PackageKind::Update => Some(
             app.launcher_state()?
                 .runtime_folder
-                .filter(|folder| folder.join(RUNTIME_EXE).is_file())
+                .filter(|folder| FolderKind::Runtime.is_valid(folder))
                 .ok_or("Select a CNF runtime folder before checking for updates.")?,
         ),
     };
@@ -125,7 +125,7 @@ pub async fn check_runtime_package(
         release::latest(kind).map(|release| (installed, release))
     })
     .await
-    .map_err(|error| format!("Cannot check for CNF runtime releases. {error}"))
+    .map_err(|error| LauncherError(format!("Cannot check for CNF runtime releases. {error}")))
     .and_then(|result| result);
 
     let mut state = packages.state()?;
@@ -200,7 +200,7 @@ pub async fn download_runtime_package(
         })
     })
     .await
-    .map_err(|error| format!("Cannot download the CNF runtime package. {error}"))
+    .map_err(|error| LauncherError(format!("Cannot download the CNF runtime package. {error}")))
     .and_then(|result| result);
 
     let mut state = packages.state()?;
