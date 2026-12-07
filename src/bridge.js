@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 
 /** @typedef {'game' | 'runtime'} FolderKind */
+/** @typedef {'idle' | 'launcherStarted' | 'external' | 'unavailable'} SessionStatus */
+/** @typedef {{gameSession: SessionStatus, sessionId: number | null, error: string | null, log: string, runtimeFolder: string | null}} SessionView */
 /** @typedef {{id: string, name: string, avatar: string}} PlayerProfile */
 /** @typedef {'default' | 'jason' | 'lucia'} AvatarPreset */
 /** @typedef {{id: string, kind: 'auto' | 'manual' | 'pre-restore', stamp: string, archived: boolean}} SaveSnapshot */
@@ -29,7 +31,9 @@ import { invoke } from '@tauri-apps/api/core';
  *   runtimeReady: boolean,
  *   runtimeVersion: string | null,
  *   settings: EditableSettings & {activeProfile: string, profiles: PlayerProfile[], background: string},
- *   gameSession: 'idle',
+ *   gameSession: SessionStatus,
+ *   sessionId: number | null,
+ *   sessionError: string | null,
  *   runtimeOperation: 'idle',
  *   launchCommand: string | null,
  * }} LauncherState
@@ -107,4 +111,24 @@ export function savedPictures() {
  */
 export function pickPicture(kind) {
   return invoke('pick_picture', { kind });
+}
+
+/** @returns {Promise<LauncherState>} */
+export function playGame() {
+  return invoke('play_game');
+}
+
+/** @param {number} id
+ * @returns {Promise<LauncherState>} */
+export function stopGame(id) {
+  return invoke('stop_game', { id, confirmed: true });
+}
+
+/** @param {(view: SessionView) => void} receive
+ * @returns {Promise<void>} */
+export function watchSession(receive) {
+  /** @type {Channel<SessionView>} */
+  const events = new Channel();
+  events.onmessage = receive;
+  return invoke('watch_session', { events });
 }

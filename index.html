@@ -129,6 +129,15 @@
                 >
                   Play
                 </button>
+                <button
+                  class="play"
+                  id="stop"
+                  type="button"
+                  disabled
+                  hidden
+                >
+                  Stop
+                </button>
                 <details class="start-options">
                   <summary
                     class="kebab"
@@ -175,6 +184,16 @@
                 <b id="play-status">Loading launcher state…</b>
                 <span id="play-help"></span>
               </div>
+              <details
+                id="session-drawer"
+                hidden
+              >
+                <summary>Play log</summary>
+                <pre
+                  id="session-log"
+                  tabindex="0"
+                ></pre>
+              </details>
             </div>
 
             <aside
@@ -672,6 +691,31 @@ Choose a game folder and CNF folder to see the command.</pre>
             </div>
           </section>
 
+          <dialog
+            id="stop-confirm"
+            aria-labelledby="stop-title"
+            aria-describedby="stop-text"
+          >
+            <form method="dialog">
+              <h2 id="stop-title">Stop this game session?</h2>
+              <p id="stop-text">This closes the game and its child processes. Unsaved progress can be lost.</p>
+              <div class="row">
+                <button
+                  class="btn"
+                  value="cancel"
+                  autofocus
+                >
+                  Cancel</button
+                ><button
+                  class="btn light"
+                  type="button"
+                  id="stop-accept"
+                >
+                  Stop game
+                </button>
+              </div>
+            </form>
+          </dialog>
           <dialog
             id="profile-confirm"
             aria-labelledby="profile-confirm-title"

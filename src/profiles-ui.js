@@ -51,10 +51,14 @@ export function setupProfiles({ element, getState, setState, runAction, showStat
     busy = value;
     const state = getState();
     const writable = !busy && state?.mode === 'live';
-    const idle = state?.gameSession === 'idle' && state.runtimeOperation === 'idle';
+    const idle = state?.gameSession === 'idle';
     for (const control of document.querySelectorAll('[data-profile-action], [data-picture-action], [data-save-action]')) {
       const needsRuntime = control.hasAttribute('data-save-action');
-      control.toggleAttribute('disabled', !writable || !idle || (needsRuntime && !state?.runtimeReady));
+      const needsIdle = !control.hasAttribute('data-picture-action') && !control.hasAttribute('data-archive');
+      control.toggleAttribute(
+        'disabled',
+        !writable || state?.runtimeOperation !== 'idle' || (needsIdle && !idle) || (needsRuntime && !state?.runtimeReady),
+      );
     }
   }
 
@@ -284,6 +288,7 @@ export function setupProfiles({ element, getState, setState, runAction, showStat
         },
         'saveAction',
       );
+      archive.dataset.archive = '';
       const restore = button(
         'Restore…',
         async () => {

@@ -750,3 +750,23 @@ main:not([data-page='play']) .play-background {
 .folder-candidate {
   overflow-wrap: anywhere;
 }
+
+#session-drawer {
+  margin-top: 16px;
+  max-width: 100%;
+}
+#session-drawer summary {
+  cursor: pointer;
+}
+#session-log {
+  max-height: 16rem;
+  overflow: auto;
+  padding: 12px;
+  background: #17141b;
+  color: #eee;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#stop-confirm {
+  max-width: min(28rem, calc(100vw - 32px));
+}
