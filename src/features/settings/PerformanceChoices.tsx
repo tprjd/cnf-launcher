@@ -73,7 +73,9 @@ interface PerformanceProps {
   settings: EditableSettings | undefined;
   disabled: boolean;
   runtimeDisabled: boolean;
+  supportsPs5Pro: boolean;
   simulatesPs5Pro?: boolean;
+  checkPs5Pro?: () => Promise<void>;
   save: (patch: Partial<EditableSettings>) => Promise<void>;
 }
 
@@ -83,14 +85,18 @@ export function PerformanceChoices({
   settings,
   disabled,
   runtimeDisabled,
+  supportsPs5Pro,
   simulatesPs5Pro,
+  checkPs5Pro,
   save,
 }: PerformanceProps) {
   const presetNote = simulatesPs5Pro
     ? 'Experimental graphics preset. Simulated in this preview.'
-    : 'Experimental graphics preset. Standard CNF does not support it.';
+    : supportsPs5Pro
+      ? 'Experimental graphics preset for the Series X base.'
+      : 'Experimental graphics preset. Requires a CNF runtime that supports PS5 Pro.';
   const presetSelected = settings?.profile === 'ps5-pro';
-  const noteId = presetSelected || !simulatesPs5Pro ? prefix + 'ps5-pro-note' : undefined;
+  const noteId = presetSelected || !supportsPs5Pro ? prefix + 'ps5-pro-note' : undefined;
   return (
     <>
       <Choice
@@ -100,7 +106,7 @@ export function PerformanceChoices({
         options={[
           ['s', 'Series S'],
           ['x', 'Series X'],
-          ['ps5-pro', 'PS5 Pro', { disabled: !simulatesPs5Pro || runtimeDisabled, descriptionId: noteId }],
+          ['ps5-pro', 'PS5 Pro', { disabled: !supportsPs5Pro || runtimeDisabled, descriptionId: noteId }],
         ]}
         disabled={disabled}
         save={(profile) => save({ profile })}
@@ -118,13 +124,20 @@ export function PerformanceChoices({
         save={(frameRate) => save({ frameRate })}
       />
       {noteId && (
-        <li
-          className="preset-note"
-          hidden={!presetSelected}
-        >
+        <li className="preset-note">
           <small id={noteId}>
             <i className="preset-marker">*</i> {presetNote}
           </small>
+          {!supportsPs5Pro && checkPs5Pro && (
+            <button
+              type="button"
+              className="btn"
+              disabled={runtimeDisabled}
+              onClick={() => void checkPs5Pro()}
+            >
+              Check PS5 Pro support
+            </button>
+          )}
         </li>
       )}
     </>

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { LauncherState } from '../src/platform/tauri/bridge';
 
 test('Play quick settings share player, console and FPS choices with the rest of the launcher', async ({ page }) => {
   await page.setViewportSize({ width: 1120, height: 780 });
@@ -68,6 +69,46 @@ test('experimental PS5 Pro selection persists and changes the simulated launch c
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(profile).toBeDisabled();
   await expect(page.locator('#session-log')).toContainText('--preset ps5-pro --');
+});
+
+test('desktop PS5 Pro availability follows the explicit runtime check', async ({ page }) => {
+  await page.goto('/browser-preview/');
+  await expect(page.getByRole('region', { name: 'Quick settings' })).toBeVisible();
+  await page.evaluate(() => {
+    const bridge = (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, args?: unknown) => Promise<unknown> } })
+      .__TAURI_INTERNALS__;
+    const invoke = bridge.invoke;
+    let checks = 0;
+    bridge.invoke = async (command, args) => {
+      if (command === 'check_ps5_pro' && ++checks === 1) {
+        throw new Error('The selected CNF runtime does not list the PS5 Pro preset.');
+      }
+      if (command === 'check_ps5_pro' || command === 'launcher_state' || command === 'update_settings') {
+        const state = (await invoke(command === 'check_ps5_pro' ? 'launcher_state' : command, args)) as LauncherState;
+        return { ...state, supportsPs5Pro: checks > 1, simulatesPs5Pro: false };
+      }
+      return invoke(command, args);
+    };
+  });
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const performance = page.getByRole('region', { name: 'Performance' });
+  const profile = performance.getByRole('radio', { name: 'PS5 Pro *', exact: true });
+  const check = performance.getByRole('button', { name: 'Check PS5 Pro support' });
+  await expect(profile).toBeDisabled();
+  await expect(profile).toHaveAccessibleDescription(/requires a CNF runtime that supports PS5 Pro/i);
+  await expect(performance.getByText(/requires a CNF runtime that supports PS5 Pro/i)).toBeVisible();
+  await check.click();
+  await expect(page.locator('#status-message')).toContainText('does not list the PS5 Pro preset');
+  await expect(profile).toBeDisabled();
+  await check.click();
+  await expect(profile).toBeEnabled();
+  await profile.click();
+  await expect(profile).toBeChecked();
+  await expect(profile).toHaveAccessibleDescription(/graphics preset for the Series X base/);
+  await expect(page.locator('#cmd')).toContainText('--preset ps5-pro');
+  await page.getByRole('link', { name: 'Play', exact: true }).click();
+  const quick = page.getByRole('region', { name: 'Quick settings' });
+  await expect(quick.getByRole('radio', { name: 'PS5 Pro *', exact: true })).toBeChecked();
 });
 
 test('quick settings precede Setup and follow the Play button at compact widths', async ({ page }) => {

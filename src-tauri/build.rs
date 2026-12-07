@@ -14,6 +14,7 @@ fn main() {
             "discover_folders",
             "select_folder",
             "update_settings",
+            "check_ps5_pro",
             "controller_connected",
             "hardware_state",
             "configure_nvidia_profile",

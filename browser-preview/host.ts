@@ -129,6 +129,7 @@ function state(demo: Demo): LauncherState {
     runtimeFolder: demo.folders.runtime,
     gameReady: Boolean(game),
     runtimeReady: Boolean(runtime),
+    supportsPs5Pro: Boolean(runtime),
     simulatesPs5Pro: Boolean(runtime),
     runtimeVersion: runtime ? demo.version : null,
     profileDataPath: runtime ? `${runtime}\\${data}` : null,

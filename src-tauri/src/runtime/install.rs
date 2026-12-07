@@ -347,7 +347,7 @@ pub fn recovery_required(runtime: &Path) -> Result<bool, LauncherError> {
     Ok(false)
 }
 
-fn digest(path: &Path) -> Result<String, LauncherError> {
+pub(crate) fn digest(path: &Path) -> Result<String, LauncherError> {
     let mut hash = Sha256::new();
     use std::io::Read;
     let mut file = File::open(path)?;

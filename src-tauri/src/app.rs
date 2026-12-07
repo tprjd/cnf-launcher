@@ -52,6 +52,7 @@ pub struct LauncherState {
     pub runtime_folder: Option<PathBuf>,
     pub game_ready: bool,
     pub runtime_ready: bool,
+    pub supports_ps5_pro: bool,
     pub runtime_version: Option<String>,
     pub profile_data_path: Option<PathBuf>,
     pub profile_data_status: DirectoryStatus,
@@ -183,6 +184,7 @@ impl AppState {
             runtime_folder: settings.runtime_folder.clone(),
             game_ready,
             runtime_ready,
+            supports_ps5_pro: settings.supports_ps5_pro(),
             runtime_version: settings.runtime_version.clone().filter(|_| runtime_ready),
             profile_data_status: DirectoryStatus::inspect(profile_data_path.as_deref()),
             profile_data_path,
@@ -232,6 +234,7 @@ impl AppState {
     pub fn update_settings(&self, patch: SettingsPatch) -> Result<(), LauncherError> {
         self.with_settings(
             patch.kb_enabled.is_some()
+                || patch.profile.as_deref() == Some(launch::PS5_PRO)
                 || patch.active_profile.is_some()
                 || patch.profiles.is_some()
                 || patch.runtime_folder.is_some()
@@ -241,6 +244,24 @@ impl AppState {
                 Ok(())
             },
         )
+    }
+
+    pub fn check_ps5_pro(&self) -> Result<(), LauncherError> {
+        self.with_idle_settings(|settings| {
+            let runtime = settings
+                .runtime_folder
+                .as_deref()
+                .ok_or("Choose the CNF runtime folder first.")?;
+            let hash = launch::check_ps5_pro(runtime)?;
+            *settings = settings::save_patch(
+                settings,
+                SettingsPatch {
+                    ps5_pro_executable_hash: Some(hash),
+                    ..SettingsPatch::default()
+                },
+            )?;
+            Ok(())
+        })
     }
 }
 
@@ -336,4 +357,15 @@ pub fn update_settings(
 ) -> Result<LauncherState, LauncherError> {
     state.update_settings(patch)?;
     state.launcher_state()
+}
+
+#[tauri::command]
+pub async fn check_ps5_pro(app: tauri::AppHandle) -> Result<LauncherState, LauncherError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        state.check_ps5_pro()?;
+        state.launcher_state()
+    })
+    .await
+    .map_err(|_| "Cannot finish the PS5 Pro support check.")?
 }

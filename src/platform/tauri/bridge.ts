@@ -33,6 +33,7 @@ export type LauncherState = {
   runtimeFolder: string | null;
   gameReady: boolean;
   runtimeReady: boolean;
+  supportsPs5Pro: boolean;
   simulatesPs5Pro?: boolean;
   runtimeVersion: string | null;
   profileDataPath: string | null;
@@ -74,6 +75,10 @@ export function selectFolder(kind: FolderKind, path: string) {
 }
 export function updateSettings(patch: Partial<EditableSettings>) {
   return invoke<LauncherState>('update_settings', { patch });
+}
+
+export function checkPs5ProSupport() {
+  return invoke<LauncherState>('check_ps5_pro');
 }
 export function changeProfile(change: ProfileChange) {
   return invoke<LauncherState>('change_profile', { change });

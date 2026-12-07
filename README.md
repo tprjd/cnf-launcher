@@ -19,6 +19,8 @@ Setup installs the launcher for your Windows user account. It needs internet acc
 - **Profiles** gives each player a separate save slot. You can create a save snapshot manually or set the launcher to make one before each start.
 - Runtime updates use a published SHA-256 checksum. The launcher checks the package before it applies files and can recover the previous runtime after an interrupted update.
 
+PS5 Pro is an experimental graphics preset for compatible CNF runtimes. If the preset is unavailable, select **Check PS5 Pro support** in Quick settings or Settings. The launcher runs the selected runtime's help command to check for the preset.
+
 ## Run from source
 
 Use PowerShell from the project root. Install the Node.js and npm versions in [`package.json`](package.json). On Windows, desktop development also requires the Rust toolchain in [`rust-toolchain.toml`](rust-toolchain.toml), MSVC x64 build tools, the Windows SDK, and Microsoft Edge WebView2 Runtime.

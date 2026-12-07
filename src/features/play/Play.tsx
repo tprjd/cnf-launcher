@@ -27,11 +27,13 @@ export function Play({ launcher, busy, setLauncher, runAction, hardware, log, un
   const installing = launcher?.runtimeOperation === 'installing';
   const recovering = launcher?.runtimeOperation === 'recoveryRequired';
   const preview = launcher?.mode === 'preview';
+  const presetUnavailable =
+    launcher?.gameReady && launcher.runtimeReady && launcher.settings.profile === 'ps5-pro' && !launcher.supportsPs5Pro;
   const logAvailable = !preview && Boolean(launcher?.runtimeFolder);
   const disabled =
     busy || !launcher?.launchCommand || launcher.mode !== 'live' || launcher.gameSession !== 'idle' || launcher.runtimeOperation !== 'idle';
   const labels = {
-    idle: launcher?.launchCommand ? 'Ready to play' : 'Setup required',
+    idle: presetUnavailable ? 'PS5 Pro unavailable' : launcher?.launchCommand ? 'Ready to play' : 'Setup required',
     launcherStarted: 'Game running',
     external: 'External game session',
     unavailable: 'Cannot check the game session',
@@ -60,7 +62,9 @@ export function Play({ launcher, busy, setLauncher, runAction, hardware, log, un
               ? 'You can close the launcher while the game runs.'
               : launcher.launchCommand
                 ? ''
-                : 'Choose the game folder and runtime folder.');
+                : presetUnavailable
+                  ? 'Check PS5 Pro support or select Series S or Series X.'
+                  : 'Choose the game folder and runtime folder.');
   useLayoutEffect(() => {
     const pane = logPane.current;
     if (logOpen && pane && following.current) {

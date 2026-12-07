@@ -6,12 +6,14 @@ import type { EditableSettings } from '../../platform/tauri/bridge';
 interface Props {
   settings: EditableSettings;
   disabled: boolean;
+  supportsPs5Pro: boolean;
   simulatesPs5Pro?: boolean;
+  checkPs5Pro?: () => Promise<void>;
   save: (patch: Partial<EditableSettings>) => Promise<void>;
   playerChoice: ReactNode;
 }
 
-export function QuickSettings({ settings, disabled, simulatesPs5Pro, save, playerChoice }: Props) {
+export function QuickSettings({ settings, disabled, supportsPs5Pro, simulatesPs5Pro, checkPs5Pro, save, playerChoice }: Props) {
   return (
     <section
       className="setupcard quick-settings"
@@ -26,7 +28,9 @@ export function QuickSettings({ settings, disabled, simulatesPs5Pro, save, playe
           settings={settings}
           disabled={disabled}
           runtimeDisabled={disabled}
+          supportsPs5Pro={supportsPs5Pro}
           simulatesPs5Pro={simulatesPs5Pro}
+          checkPs5Pro={checkPs5Pro}
           save={save}
         />
       </ul>

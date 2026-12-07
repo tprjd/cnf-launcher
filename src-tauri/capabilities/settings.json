@@ -2,5 +2,5 @@
   "identifier": "launcher-settings",
   "description": "Allow the live launcher window to change settings.",
   "windows": ["main"],
-  "permissions": ["allow-update-settings", "allow-hardware-state", "allow-configure-nvidia-profile", "allow-apply-graphics-choice"]
+  "permissions": ["allow-update-settings", "allow-check-ps5-pro", "allow-hardware-state", "allow-configure-nvidia-profile", "allow-apply-graphics-choice"]
 }

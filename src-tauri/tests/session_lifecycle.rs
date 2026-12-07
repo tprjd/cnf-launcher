@@ -17,21 +17,26 @@ use windows_sys::Win32::{
     System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
 };
 
-fn setup() -> (tempfile::TempDir, PathBuf, AppState) {
-    let dir = tempfile::tempdir().unwrap();
-    let runtime = dir.path().join("CNF Próbá");
-    let game = dir.path().join("Game folder");
+fn compile_fixture(runtime: &Path, args: &[&str]) {
     fs::create_dir_all(runtime.join("bin")).unwrap();
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/session_process.rs");
     assert!(
         Command::new("rustc")
             .arg(src)
+            .args(args)
             .arg("-o")
             .arg(runtime.join("bin/larp.exe"))
             .status()
             .unwrap()
             .success()
     );
+}
+
+fn setup() -> (tempfile::TempDir, PathBuf, AppState) {
+    let dir = tempfile::tempdir().unwrap();
+    let runtime = dir.path().join("CNF Próbá");
+    let game = dir.path().join("Game folder");
+    compile_fixture(&runtime, &[]);
     fs::create_dir(&game).unwrap();
     fs::write(game.join("game_scarlett_master.exe"), []).unwrap();
     let state = AppState::with_app_data(AppMode::Live, &dir.path().join("app")).unwrap();
@@ -136,6 +141,74 @@ fn owned_tree_survives_root_exit_and_logs_until_confirmed_stop() {
             .contains("synthetic root")
     );
 }
+#[test]
+fn ps5_pro_requires_an_explicit_check_of_the_selected_executable() {
+    let (dir, runtime, state) = setup();
+    let preview = AppState::new(AppMode::Preview);
+    preview
+        .inspect_folder(FolderKind::Runtime, runtime.clone())
+        .unwrap();
+    assert!(preview.check_ps5_pro().is_err());
+    let patch = || SettingsPatch {
+        profile: Some("ps5-pro".into()),
+        ..SettingsPatch::default()
+    };
+    assert!(!state.launcher_state().unwrap().supports_ps5_pro);
+    assert!(state.update_settings(patch()).is_err());
+    assert!(!runtime.join("ps5-help.txt").exists());
+    state.check_ps5_pro().unwrap();
+    assert!(runtime.join("ps5-help.txt").exists());
+    assert!(state.launcher_state().unwrap().supports_ps5_pro);
+    state.update_settings(patch()).unwrap();
+
+    fs::remove_file(runtime.join("ps5-help.txt")).unwrap();
+    let reopened = AppState::with_app_data(AppMode::Live, &dir.path().join("app")).unwrap();
+    let view = reopened.launcher_state().unwrap();
+    assert!(view.supports_ps5_pro);
+    assert_eq!(view.settings.profile, "ps5-pro");
+    assert!(
+        view.launch_command
+            .unwrap()
+            .contains("--execute --preset ps5-pro -- -skipToIIS")
+    );
+    assert!(!runtime.join("ps5-help.txt").exists());
+
+    reopened.play().unwrap();
+    until(|| {
+        fs::read_to_string(runtime.join("args.txt"))
+            .is_ok_and(|args| args.contains("--execute\n--preset\nps5-pro\n--\n-skipToIIS"))
+    });
+    let id = reopened.launcher_state().unwrap().session_id.unwrap();
+    reopened.stop(true, id).unwrap();
+    until(|| reopened.launcher_state().unwrap().game_session == SessionStatus::Idle);
+
+    let stock = dir.path().join("Stock CNF");
+    compile_fixture(&stock, &["--cfg", "stock_runtime"]);
+    reopened
+        .inspect_folder(FolderKind::Runtime, stock.clone())
+        .unwrap();
+    let view = reopened.launcher_state().unwrap();
+    assert!(!view.supports_ps5_pro);
+    assert_eq!(view.settings.profile, "ps5-pro");
+    assert!(view.launch_command.is_none());
+    assert!(reopened.play().is_err());
+    assert!(!stock.join("ps5-help.txt").exists());
+    assert!(
+        reopened
+            .check_ps5_pro()
+            .unwrap_err()
+            .0
+            .contains("does not list")
+    );
+    reopened
+        .update_settings(SettingsPatch {
+            profile: Some("x".into()),
+            ..SettingsPatch::default()
+        })
+        .unwrap();
+    assert!(reopened.launcher_state().unwrap().launch_command.is_some());
+}
+
 struct External(Child);
 impl Drop for External {
     fn drop(&mut self) {

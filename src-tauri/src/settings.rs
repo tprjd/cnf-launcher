@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tempfile::NamedTempFile;
 
+use crate::launch::{self, PS5_PRO, PS5_PRO_UNAVAILABLE};
+
 mod discovery;
 pub use discovery::discover;
 
@@ -103,6 +105,8 @@ pub struct Settings {
     pub game_folder: Option<PathBuf>,
     pub runtime_folder: Option<PathBuf>,
     pub runtime_version: Option<String>,
+    #[serde(skip)]
+    ps5_pro_executable_hash: Option<String>,
     pub profile: String,
     pub frame_rate: u32,
     pub stream_budget: String,
@@ -122,6 +126,7 @@ impl Default for Settings {
             game_folder: None,
             runtime_folder: None,
             runtime_version: None,
+            ps5_pro_executable_hash: None,
             profile: "s".into(),
             frame_rate: 60,
             stream_budget: "default".into(),
@@ -143,6 +148,8 @@ pub struct SettingsPatch {
     pub game_folder: Option<PathBuf>,
     #[serde(skip_deserializing)]
     pub runtime_folder: Option<PathBuf>,
+    #[serde(skip_deserializing)]
+    pub ps5_pro_executable_hash: Option<String>,
     pub profile: Option<String>,
     pub frame_rate: Option<u32>,
     pub stream_budget: Option<String>,
@@ -239,10 +246,14 @@ fn settings_from_json(
         app_data,
         game_folder: json_path(json, "game_dir"),
         runtime_folder: json_path(json, "larp_dir"),
+        ps5_pro_executable_hash: json
+            .get("ps5_pro_executable_hash")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
         ..Settings::default()
     };
-    if json.get("profile").and_then(Value::as_str) == Some("x") {
-        settings.profile = "x".into();
+    if let Some(profile @ ("x" | PS5_PRO)) = json.get("profile").and_then(Value::as_str) {
+        settings.profile = profile.into();
     }
     if matches!(
         json.get("mouse_camera").and_then(Value::as_str),
@@ -330,6 +341,17 @@ fn settings_from_json(
 }
 
 impl Settings {
+    pub(crate) fn supports_ps5_pro(&self) -> bool {
+        let Some(expected) = &self.ps5_pro_executable_hash else {
+            return false;
+        };
+        self.runtime_folder
+            .as_deref()
+            .filter(|runtime| FolderKind::Runtime.is_valid(runtime))
+            .and_then(launch::executable_hash)
+            .is_some_and(|actual| actual == *expected)
+    }
+
     pub(crate) fn app_data(&self) -> Option<&Path> {
         self.app_data.as_deref()
     }
@@ -442,7 +464,7 @@ fn save_patch_with_snapshot(
     if patch
         .profile
         .as_deref()
-        .is_some_and(|value| !matches!(value, "s" | "x"))
+        .is_some_and(|value| !matches!(value, "s" | "x" | PS5_PRO))
         || patch
             .frame_rate
             .is_some_and(|value| !matches!(value, 30 | 40 | 60))
@@ -456,6 +478,9 @@ fn save_patch_with_snapshot(
             .is_some_and(|value| !matches!(value, "direct" | "stick"))
     {
         return Err(LauncherError("Choose a supported settings value.".into()));
+    }
+    if patch.profile.as_deref() == Some(PS5_PRO) && !current.supports_ps5_pro() {
+        return Err(PS5_PRO_UNAVAILABLE.into());
     }
 
     let json_path = app_data.join(JSON_FILE);
@@ -482,6 +507,10 @@ fn save_patch_with_snapshot(
     }
     for (key, value) in [
         ("profile", patch.profile.map(|value| json!(value))),
+        (
+            "ps5_pro_executable_hash",
+            patch.ps5_pro_executable_hash.map(|value| json!(value)),
+        ),
         ("mouse_camera", patch.mouse_camera.map(|value| json!(value))),
         ("skip_intro", patch.skip_intro.map(|value| json!(value))),
         ("auto_backup", patch.auto_backup.map(|value| json!(value))),

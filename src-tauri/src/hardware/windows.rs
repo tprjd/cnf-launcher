@@ -1,25 +1,21 @@
 use std::ffi::{OsStr, OsString};
-use std::io::{self, Read, Seek};
+use std::io;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{ERROR_CANCELLED, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
-use windows_sys::Win32::System::Threading::{
-    CREATE_NO_WINDOW, GetExitCodeProcess, INFINITE, WaitForSingleObject,
-};
+use windows_sys::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
 use windows_sys::Win32::UI::Shell::{
     SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
     ShellExecuteExW,
 };
 
 use super::NvidiaProbe;
+use crate::command::capture;
 use crate::launch::RUNTIME_EXE;
 use crate::settings::{FolderKind, LauncherError};
 
@@ -120,44 +116,6 @@ fn nvidia_smi() -> Option<PathBuf> {
         .into_iter()
         .flatten()
         .find(|path| path.is_absolute() && path.is_file())
-}
-
-fn capture(
-    executable: PathBuf,
-    arguments: &[&str],
-    directory: Option<&Path>,
-    timeout: Duration,
-) -> Option<String> {
-    let mut output = tempfile::tempfile().ok()?;
-    let mut command = Command::new(executable);
-    command
-        .args(arguments)
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(output.try_clone().ok()?))
-        .stderr(Stdio::from(output.try_clone().ok()?));
-    if let Some(directory) = directory {
-        command.current_dir(directory);
-    }
-    let mut child = command.spawn().ok()?;
-    let deadline = Instant::now() + timeout;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) if status.success() => break,
-            Ok(Some(_)) => return None,
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(25)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    }
-
-    output.rewind().ok()?;
-    let mut bytes = Vec::new();
-    output.take(8192).read_to_end(&mut bytes).ok()?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 struct ShellApartment;

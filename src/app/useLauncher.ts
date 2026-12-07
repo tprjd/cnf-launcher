@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { hasPendingInputNotice } from './inputNotice';
 import {
+  checkPs5ProSupport,
   launcherState,
   updateSettings,
   watchSession,
@@ -90,6 +91,13 @@ export function useLauncher() {
     });
   }
 
+  function checkPs5Pro() {
+    return runAction(async () => {
+      setLauncher(await checkPs5ProSupport());
+      showSettingsSaved('The CNF runtime supports PS5 Pro.');
+    });
+  }
+
   async function saveInputMode(kbEnabled: boolean) {
     setLauncher(await updateSettings({ kbEnabled }), true);
   }
@@ -163,6 +171,7 @@ export function useLauncher() {
     showStatus,
     status,
     saveSettings,
+    checkPs5Pro,
     showSettingsSaved,
     settingsSave,
     saveInputMode,

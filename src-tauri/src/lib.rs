@@ -1,4 +1,6 @@
 pub mod app;
+#[cfg(windows)]
+mod command;
 pub mod hardware;
 pub mod launch;
 pub mod profiles;
@@ -72,6 +74,7 @@ pub fn run() {
             app::discover_folders,
             app::select_folder,
             app::update_settings,
+            app::check_ps5_pro,
             app::hardware_actions::controller_connected,
             app::hardware_actions::hardware_state,
             app::hardware_actions::configure_nvidia_profile,

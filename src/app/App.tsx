@@ -199,7 +199,9 @@ export function App() {
                   <QuickSettings
                     settings={launcher.settings}
                     disabled={hardware.cannotWrite}
+                    supportsPs5Pro={launcher.supportsPs5Pro}
                     simulatesPs5Pro={launcher.simulatesPs5Pro}
+                    checkPs5Pro={launcher.mode === 'live' ? host.checkPs5Pro : undefined}
                     save={host.saveSettings}
                     playerChoice={profiles.playerChoice}
                   />

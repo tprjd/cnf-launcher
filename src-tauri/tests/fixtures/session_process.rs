@@ -3,6 +3,15 @@ use std::{env, fs, process, thread, time::Duration};
 
 fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
+    if args == ["run", "--help"] {
+        fs::write("ps5-help.txt", []).unwrap();
+        println!("Options:");
+        if !cfg!(stock_runtime) {
+            println!("      --preset <PRESET>\n          Graphics preset\n\n          [possible values: ps5-pro]");
+        }
+        println!("      --console <CONSOLE>  [possible values: series-x, series-s]\n  -h, --help");
+        return;
+    }
     if args.first().is_some_and(|s| s == "nv-profile") {
         return;
     }

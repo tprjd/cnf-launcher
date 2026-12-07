@@ -102,10 +102,11 @@ interface Props extends FeatureProps {
   folderRows: ReactNode;
   backgroundRow: ReactNode;
   saveSettings: (patch: Partial<EditableSettings>) => Promise<void>;
+  checkPs5Pro: () => Promise<void>;
   copy: () => void;
 }
 
-export function Settings({ launcher, busy, saveSettings, hardware, navigation, folderRows, backgroundRow, copy }: Props) {
+export function Settings({ launcher, busy, saveSettings, checkPs5Pro, hardware, navigation, folderRows, backgroundRow, copy }: Props) {
   const settings = launcher?.settings;
   const disabled = busy || launcher?.mode !== 'live';
   const runtimeDisabled = disabled || !launcher.runtimeReady || launcher.runtimeOperation !== 'idle';
@@ -134,7 +135,9 @@ export function Settings({ launcher, busy, saveSettings, hardware, navigation, f
               settings={settings}
               disabled={disabled}
               runtimeDisabled={runtimeDisabled}
+              supportsPs5Pro={Boolean(launcher?.supportsPs5Pro)}
               simulatesPs5Pro={launcher?.simulatesPs5Pro}
+              checkPs5Pro={launcher?.mode === 'live' && launcher.runtimeReady ? checkPs5Pro : undefined}
               save={saveSettings}
             />
             <Budget
@@ -215,7 +218,10 @@ export function Settings({ launcher, busy, saveSettings, hardware, navigation, f
             className="cmd"
             id="cmd"
           >
-            {launcher?.launchCommand ?? 'Choose a game folder and runtime folder to see the command.'}
+            {launcher?.launchCommand ??
+              (launcher?.gameReady && launcher.runtimeReady && launcher.settings.profile === 'ps5-pro'
+                ? 'Check PS5 Pro support or select Series S or Series X.'
+                : 'Choose a game folder and runtime folder to see the command.')}
           </pre>
           <button
             className="btn"
