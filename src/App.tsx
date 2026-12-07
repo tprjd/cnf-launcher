@@ -8,14 +8,11 @@ import { useProfiles } from './Profiles';
 import { useRuntime } from './Runtime';
 import { Play } from './Play';
 import { Settings } from './Settings';
-import type { Page } from './types';
+import { pageNames, useNavigation } from './navigation';
 
-function currentPage(): Page {
-  const hash = window.location.hash.slice(1);
-  return hash === 'settings' || hash === 'about' || hash === 'profiles' ? hash : 'play';
-}
 export function App() {
-  const [page, setPage] = useState(currentPage);
+  const navigation = useNavigation();
+  const { page } = navigation;
   const [wide, setWide] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const options = useRef<HTMLDetailsElement>(null);
@@ -23,16 +20,9 @@ export function App() {
   const { launcher, refresh, showStatus } = host;
   const initialized = !!launcher;
   const runtime = useRuntime(host);
-  const profiles = useProfiles({ ...host, page });
+  const profiles = useProfiles({ ...host, navigation });
   const hardware = useHardware(host);
   const folders = useFolders(host, runtime.setup);
-  useEffect(() => {
-    function navigate() {
-      setPage(currentPage());
-    }
-    window.addEventListener('hashchange', navigate);
-    return () => window.removeEventListener('hashchange', navigate);
-  }, []);
   useEffect(() => {
     if (scroll.current) {
       scroll.current.scrollTop = 0;
@@ -54,7 +44,7 @@ export function App() {
         await navigator.clipboard.writeText(command);
         showStatus('Command copied.');
       } catch {
-        window.location.hash = 'settings';
+        navigation.go('settings');
         showStatus('Cannot copy the command. Select the command in Settings to copy it.');
       }
       if (options.current) {
@@ -75,6 +65,7 @@ export function App() {
           <a
             className="logo"
             href="#play"
+            onClick={(event) => navigation.go('play', event)}
             aria-label="CNF Launcher"
           >
             CNF
@@ -86,6 +77,7 @@ export function App() {
             <a
               className="game"
               href="#play"
+              onClick={(event) => navigation.go('play', event)}
               aria-label="GTA VI through CNF"
             >
               <span
@@ -123,9 +115,10 @@ export function App() {
                 <a
                   key={link}
                   href={'#' + link}
+                  onClick={(event) => navigation.go(link, event)}
                   aria-current={page === link ? 'page' : undefined}
                 >
-                  {link === 'play' ? 'Play' : 'Settings'}
+                  {pageNames[link]}
                 </a>
               ))}
             </nav>
@@ -174,6 +167,7 @@ export function App() {
             >
               <Settings
                 {...host}
+                navigation={navigation}
                 hardware={hardware}
                 folderRows={folders.rows}
                 background={profiles.settings}
@@ -199,9 +193,10 @@ export function App() {
                 <div className="row">
                   <a
                     className="btn quiet"
-                    href="#settings"
+                    href={'#' + (navigation.opener ?? 'settings')}
+                    onClick={(event) => navigation.back('settings', event)}
                   >
-                    Back to Settings
+                    Back to {pageNames[navigation.opener ?? 'settings']}
                   </a>
                   {runtime.about}
                 </div>

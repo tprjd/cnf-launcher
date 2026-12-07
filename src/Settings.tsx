@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { updateSettings, type EditableSettings } from './bridge';
 import type { FeatureProps } from './types';
 import type { useHardware } from './Hardware';
+import type { Navigation } from './navigation';
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -95,11 +96,23 @@ function Budget({ value, disabled, save }: { value: string; disabled: boolean; s
 
 interface Props extends FeatureProps {
   hardware: ReturnType<typeof useHardware>;
+  navigation: Navigation;
   folderRows: ReactNode;
   background: ReactNode;
   copy: () => void;
 }
-export function Settings({ launcher, busy, setLauncher, runAction, showStatus, hardware, folderRows, background, copy }: Props) {
+export function Settings({
+  launcher,
+  busy,
+  setLauncher,
+  runAction,
+  showStatus,
+  hardware,
+  navigation,
+  folderRows,
+  background,
+  copy,
+}: Props) {
   const settings = launcher?.settings;
   const disabled = busy || launcher?.mode !== 'live';
   const runtimeDisabled = disabled || !launcher.runtimeReady || launcher.runtimeOperation !== 'idle';
@@ -123,12 +136,14 @@ export function Settings({ launcher, busy, setLauncher, runAction, showStatus, h
           <a
             className="btn"
             href="#profiles"
+            onClick={(event) => navigation.go('profiles', event)}
           >
             Profiles
           </a>
           <a
             className="btn quiet"
             href="#about"
+            onClick={(event) => navigation.go('about', event)}
           >
             About this launcher
           </a>

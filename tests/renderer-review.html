@@ -86,6 +86,18 @@
           case 'watch_session':
             events = args.events;
             return;
+          case 'browse_folder': {
+            Object.assign(state, { runtimeFolder: 'second fixture', gameSession: 'idle', sessionId: null });
+            events.onmessage({
+              runtimeFolder: state.runtimeFolder,
+              gameSession: state.gameSession,
+              sessionId: state.sessionId,
+              error: null,
+              runtimeOperation: 'idle',
+              log: 'second fixture existing play log',
+            });
+            return new Promise((resolve) => setTimeout(() => resolve(structuredClone(state)), 30));
+          }
           case 'launcher_state':
             if (pauseNextRead) {
               pauseNextRead = false;
@@ -207,6 +219,24 @@
         history.back();
         await wait(() => id('main').dataset.page === 'play', 'Back');
         check(true, 'Back returns to Play');
+        id('profile-switcher').querySelector('summary').click();
+        id('profile-switcher').querySelector('a[href="#profiles"]').click();
+        await wait(() => id('main').dataset.page === 'profiles', 'Profiles from Play');
+        id('page-profiles').querySelector('.page-head a').click();
+        await wait(() => id('main').dataset.page !== 'profiles', 'Back from Profiles');
+        check(id('main').dataset.page === 'play', 'Profiles Back returns to its Play opener');
+        document.querySelector('#nav a[href="#settings"]').click();
+        await wait(() => id('main').dataset.page === 'settings', 'Settings to manage profiles');
+        id('page-settings').querySelector('a[href="#profiles"]').click();
+        await wait(() => id('main').dataset.page === 'profiles', 'Profiles from Settings');
+        id('page-profiles').querySelector('.page-head a').click();
+        await wait(() => id('main').dataset.page === 'settings', 'Back to Settings');
+        check(true, 'Profiles Back also returns to its Settings opener');
+        history.forward();
+        await wait(() => id('main').dataset.page === 'profiles', 'Profiles through browser Forward');
+        check(true, 'Browser Forward opens the expected local screen');
+        document.querySelector('#nav a[href="#play"]').click();
+        await wait(() => id('main').dataset.page === 'play', 'Play restored');
         document.querySelector('details.start-options summary').click();
         document.querySelector('[data-graphics-choice="recommended"]').click();
         await wait(() => /Series X.*40 FPS.*3000 MiB/i.test(id('status-message').textContent), 'Preset');
@@ -296,6 +326,17 @@
         events.onmessage({ ...view, sessionId: null, gameSession: 'idle' });
         await wait(() => !id('play').disabled && id('status-message').textContent.includes('Fixture state read failed'), 'Idle watcher');
         check(id('play-status').textContent === 'Ready to play', 'Idle watcher re-enables Play after a failed state read');
+        failRead = false;
+        state.gameSession = 'idle';
+        state.sessionId = null;
+        document.querySelector('#nav a[href="#settings"]').click();
+        await wait(() => id('main').dataset.page === 'settings', 'Settings to browse');
+        id('settings-folders').querySelector('[data-browse="runtime"]').click();
+        await wait(
+          () => id('settings-folders').querySelector('[data-folder-label="runtime"]').textContent === 'second fixture',
+          'Folder response',
+        );
+        check(id('session-log').textContent === 'second fixture existing play log', 'Folder change preserves an early log observation');
       }
       try {
         await exercise();
