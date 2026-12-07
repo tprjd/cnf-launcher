@@ -10,6 +10,9 @@ use crate::launch;
 use crate::settings::{self, LauncherError, Settings, SettingsPatch};
 
 pub mod profile_actions;
+pub mod session_actions;
+use crate::session::{SessionManager, SessionStatus};
+use std::sync::atomic::{AtomicBool, AtomicU64};
 
 pub use crate::settings::FolderKind;
 
@@ -49,15 +52,11 @@ pub struct LauncherState {
     pub runtime_ready: bool,
     pub runtime_version: Option<String>,
     pub settings: Settings,
-    pub game_session: GameSession,
+    pub game_session: SessionStatus,
+    pub session_id: Option<u64>,
+    pub session_error: Option<String>,
     pub runtime_operation: RuntimeOperation,
     pub launch_command: Option<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GameSession {
-    Idle,
 }
 
 #[derive(Serialize)]
@@ -69,6 +68,10 @@ pub enum RuntimeOperation {
 pub struct AppState {
     mode: AppMode,
     settings: Mutex<Settings>,
+    sessions: SessionManager,
+    operation: Mutex<()>,
+    starting: AtomicBool,
+    subscription: AtomicU64,
 }
 
 impl AppState {
@@ -76,6 +79,10 @@ impl AppState {
         Self {
             mode,
             settings: Mutex::default(),
+            sessions: SessionManager::default(),
+            operation: Mutex::default(),
+            starting: AtomicBool::default(),
+            subscription: AtomicU64::default(),
         }
     }
 
@@ -84,6 +91,7 @@ impl AppState {
             AppMode::Live => Ok(Self {
                 mode,
                 settings: Mutex::new(settings::load(app_data)?),
+                ..Self::new(mode)
             }),
             AppMode::Preview => Ok(Self::new(mode)),
         }
@@ -112,12 +120,12 @@ impl AppState {
             .runtime_folder
             .as_deref()
             .is_some_and(|path| FolderKind::Runtime.is_valid(path));
-        let launch_command = settings
-            .game_folder
-            .as_deref()
-            .zip(settings.runtime_folder.as_deref())
-            .and_then(|(game, runtime)| launch::command_display(game, runtime));
+        let launch_command = launch::plan(&settings, launch::controller_connected())
+            .ok()
+            .map(|plan| plan.display());
 
+        let (game_session, session_id, session_error) =
+            self.session_status(settings.runtime_folder.as_deref());
         Ok(LauncherState {
             mode: self.mode,
             game_folder: settings.game_folder.clone(),
@@ -126,13 +134,16 @@ impl AppState {
             runtime_ready,
             runtime_version: settings.runtime_version.clone().filter(|_| runtime_ready),
             settings: settings.clone(),
-            game_session: GameSession::Idle,
+            game_session,
+            session_id,
+            session_error,
             runtime_operation: RuntimeOperation::Idle,
             launch_command,
         })
     }
 
     pub fn inspect_folder(&self, kind: FolderKind, path: PathBuf) -> Result<(), LauncherError> {
+        let _operation = self.operation_guard()?;
         kind.validate(&path)?;
         let mut settings = self.settings_guard()?;
         if self.mode == AppMode::Preview {
@@ -148,6 +159,10 @@ impl AppState {
                 }
             }
         } else {
+            self.check_selected(&settings)?;
+            if matches!(kind, FolderKind::Runtime) {
+                self.sessions.require_idle(&path)?;
+            }
             let mut patch = SettingsPatch::default();
             match kind {
                 FolderKind::Game => patch.game_folder = Some(path),
@@ -159,11 +174,17 @@ impl AppState {
     }
 
     pub fn update_settings(&self, patch: SettingsPatch) -> Result<(), LauncherError> {
-        self.require_live()
-            .map_err(|error| LauncherError(error.into()))?;
-        let mut settings = self.settings_guard()?;
-        *settings = settings::save_patch(&settings, patch)?;
-        Ok(())
+        self.with_settings(
+            patch.kb_enabled.is_some()
+                || patch.active_profile.is_some()
+                || patch.profiles.is_some()
+                || patch.runtime_folder.is_some()
+                || patch.game_folder.is_some(),
+            |settings| {
+                *settings = settings::save_patch(settings, patch)?;
+                Ok(())
+            },
+        )
     }
 }
 

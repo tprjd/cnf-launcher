@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import './styles.css';
-import { browseFolder, discoverFolders, launcherState, selectFolder, updateSettings } from './bridge.js';
+import { browseFolder, discoverFolders, launcherState, selectFolder, updateSettings, playGame, stopGame, watchSession } from './bridge.js';
 import { setupProfiles } from './profiles-ui.js';
 import { setRuntimeContext } from './runtime.js';
 
@@ -91,10 +91,7 @@ function render() {
   const preview = state.mode === 'preview';
   setRuntimeContext(state.mode, state.runtimeReady ? state.runtimeFolder : null);
   element('preview-note').hidden = !preview;
-  element('play-status').textContent = preview ? 'Preview mode' : 'Play is unavailable in this build';
-  element('play-help').textContent = state.launchCommand
-    ? 'Open Settings to review the launch command.'
-    : 'Choose the game folder and CNF folder.';
+  renderSession();
   element('settings-where').textContent = preview ? 'Read-only settings.' : '';
   element('settings-where').hidden = !preview;
   element('runtime-version').textContent = state.runtimeReady ? (state.runtimeVersion ?? 'Unknown version') : 'Choose the CNF folder.';
@@ -136,19 +133,54 @@ function settingsField(id) {
   return field;
 }
 
+function renderSession() {
+  if (!state) {
+    return;
+  }
+  const preview = state.mode === 'preview';
+  const owned = state.gameSession === 'launcherStarted';
+  const external = state.gameSession === 'external';
+  const labels = {
+    idle: state.launchCommand ? 'Ready to play' : 'Setup required',
+    launcherStarted: 'Game running',
+    external: 'External game session',
+    unavailable: 'Cannot check the game session',
+  };
+  element('play-status').textContent = preview ? 'Preview mode' : labels[state.gameSession];
+  element('play-help').textContent =
+    state.sessionError ||
+    (external
+      ? 'Close the game where you started it.'
+      : owned
+        ? 'You can close the launcher while the game runs.'
+        : state.launchCommand
+          ? ''
+          : 'Choose the game folder and CNF folder.');
+  element('play').hidden = owned;
+  element('stop').hidden = !owned;
+  element('session-drawer').hidden = preview || !state.runtimeFolder;
+}
+
 function refreshControls() {
   const unavailable = busy || !state;
+  const active = state?.gameSession !== 'idle';
+  element('play').toggleAttribute(
+    'disabled',
+    unavailable || active || state?.mode !== 'live' || !state?.launchCommand || state.runtimeOperation !== 'idle',
+  );
+  element('stop').toggleAttribute('disabled', unavailable || state?.gameSession !== 'launcherStarted');
   for (const button of browseButtons) {
-    button.toggleAttribute('disabled', unavailable);
+    button.toggleAttribute('disabled', unavailable || active);
   }
   for (const id of ['find-game-btn', 'find-larp-btn']) {
     element(id).toggleAttribute('disabled', unavailable);
   }
   for (const button of element('folder-candidates').querySelectorAll('button')) {
-    button.disabled = unavailable;
+    button.disabled = unavailable || active;
   }
   for (const [id, key] of settingsFields) {
-    settingsField(id).disabled = unavailable || state?.mode === 'preview' || (runtimeFields.has(key) && !state?.runtimeReady);
+    settingsField(id).disabled =
+      unavailable || state?.mode === 'preview' || (key === 'kbEnabled' && active) || (runtimeFields.has(key) && !state?.runtimeReady);
   }
   profiles.refreshControls(busy);
 }
@@ -267,6 +299,34 @@ for (const button of copyButtons) {
   });
 }
 
+element('play').addEventListener('click', () =>
+  runSettingsAction(async () => {
+    state = await playGame();
+  }),
+);
+
+const stopConfirm = /** @type {HTMLDialogElement} */ (element('stop-confirm'));
+/** @type {number | null} */
+let stopId = null;
+element('stop').addEventListener('click', () => {
+  if (state?.sessionId == null || stopConfirm.open) {
+    return;
+  }
+  stopId = state.sessionId;
+  stopConfirm.showModal();
+});
+element('stop-accept').addEventListener('click', () => {
+  const id = stopId;
+  if (!stopConfirm.open || id == null) {
+    return;
+  }
+  stopId = null;
+  stopConfirm.close();
+  void runSettingsAction(async () => {
+    state = await stopGame(id);
+  });
+});
+
 const railToggle = element('rail-toggle');
 railToggle.addEventListener('click', () => {
   const expanded = railToggle.getAttribute('aria-expanded') === 'true';
@@ -289,6 +349,27 @@ try {
   state = await launcherState();
   render();
   refreshControls();
+  if (state.mode === 'live') {
+    await watchSession((view) => {
+      if (!state || state.runtimeFolder !== view.runtimeFolder) {
+        return;
+      }
+      const changed = state.gameSession !== view.gameSession || state.sessionError !== view.error;
+      state.gameSession = view.gameSession;
+      state.sessionId = view.sessionId;
+      state.sessionError = view.error;
+      const log = element('session-log');
+      const follow = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
+      log.textContent = view.log || 'No play log yet.';
+      if (follow) {
+        log.scrollTop = log.scrollHeight;
+      }
+      if (changed) {
+        renderSession();
+        refreshControls();
+      }
+    });
+  }
 } catch (error) {
   element('play-status').textContent = 'Launcher state is unavailable';
   showError(error);

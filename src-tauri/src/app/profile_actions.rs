@@ -16,15 +16,6 @@ const MAX_PICTURE_BYTES: u64 = 40 * 1024 * 1024;
 const MAX_AVATAR_DATA_URL: usize = 2 * 1024 * 1024;
 
 impl AppState {
-    fn with_profile_settings<T>(
-        &self,
-        action: impl FnOnce(&mut Settings) -> Result<T, LauncherError>,
-    ) -> Result<T, LauncherError> {
-        self.require_live()
-            .map_err(|error| LauncherError(error.into()))?;
-        action(&mut *self.settings_guard()?)
-    }
-
     fn set_profile_picture(
         settings: &mut Settings,
         id: &str,
@@ -48,13 +39,11 @@ impl AppState {
 
 async fn run_profile_action<T: Send + 'static>(
     app: AppHandle,
-    action: impl FnOnce(&mut Settings) -> Result<T, LauncherError> + Send + 'static,
+    action: impl FnOnce(&AppState) -> Result<T, LauncherError> + Send + 'static,
 ) -> Result<T, LauncherError> {
-    tauri::async_runtime::spawn_blocking(move || {
-        app.state::<AppState>().with_profile_settings(action)
-    })
-    .await
-    .map_err(|_| LauncherError("Cannot finish the profile action.".into()))?
+    tauri::async_runtime::spawn_blocking(move || action(&app.state::<AppState>()))
+        .await
+        .map_err(|_| LauncherError("Cannot finish the profile action.".into()))?
 }
 
 #[derive(Deserialize)]
@@ -81,38 +70,48 @@ pub async fn change_profile(
     app: AppHandle,
     change: ProfileAction,
 ) -> Result<LauncherState, LauncherError> {
-    run_profile_action(app.clone(), move |settings| {
-        match change {
-            ProfileAction::Create { name } => {
-                *settings = settings::save_patch(settings, profiles::create(settings, &name)?)?;
-            }
-            ProfileAction::Switch { id } => {
-                *settings = settings::save_patch(settings, profiles::switch(settings, &id)?)?;
-            }
-            ProfileAction::Remove { id } => remove_profile(settings, &id)?,
-            ProfileAction::Preset { id, preset } => {
-                let picture = match preset {
-                    AvatarPreset::Default => "",
-                    AvatarPreset::Jason => "preset:jason",
-                    AvatarPreset::Lucia => "preset:lucia",
-                };
-                AppState::set_profile_picture(settings, &id, picture.into())?;
-            }
-            ProfileAction::Crop { id, picture } => save_crop(settings, &id, &picture)?,
-            ProfileAction::ClearBackground => {
-                *settings = settings::save_patch(
-                    settings,
-                    SettingsPatch {
-                        background: Some(String::new()),
-                        ..Default::default()
-                    },
-                )?;
-            }
-        }
-        Ok(())
-    })
-    .await?;
+    run_profile_action(app.clone(), move |state| state.change_profile(change)).await?;
     app.state::<AppState>().launcher_state()
+}
+
+impl AppState {
+    pub fn change_profile(&self, change: ProfileAction) -> Result<(), LauncherError> {
+        self.with_settings(
+            !matches!(change, ProfileAction::ClearBackground),
+            move |settings| {
+                match change {
+                    ProfileAction::Create { name } => {
+                        *settings =
+                            settings::save_patch(settings, profiles::create(settings, &name)?)?;
+                    }
+                    ProfileAction::Switch { id } => {
+                        *settings =
+                            settings::save_patch(settings, profiles::switch(settings, &id)?)?;
+                    }
+                    ProfileAction::Remove { id } => remove_profile(settings, &id)?,
+                    ProfileAction::Preset { id, preset } => {
+                        let picture = match preset {
+                            AvatarPreset::Default => "",
+                            AvatarPreset::Jason => "preset:jason",
+                            AvatarPreset::Lucia => "preset:lucia",
+                        };
+                        AppState::set_profile_picture(settings, &id, picture.into())?;
+                    }
+                    ProfileAction::Crop { id, picture } => save_crop(settings, &id, &picture)?,
+                    ProfileAction::ClearBackground => {
+                        *settings = settings::save_patch(
+                            settings,
+                            SettingsPatch {
+                                background: Some(String::new()),
+                                ..Default::default()
+                            },
+                        )?;
+                    }
+                }
+                Ok(())
+            },
+        )
+    }
 }
 
 fn remove_profile(settings: &mut Settings, id: &str) -> Result<(), LauncherError> {
@@ -156,24 +155,34 @@ pub enum SaveAction {
 
 #[tauri::command]
 pub async fn change_saves(app: AppHandle, change: SaveAction) -> Result<(), LauncherError> {
-    run_profile_action(app, move |settings| {
-        let root = profiles::snapshot_root(settings)?;
-        match change {
-            SaveAction::Backup => {
-                saves::snapshot(
-                    &profiles::checked_data_dir(settings)?,
-                    &root,
-                    SnapshotKind::Manual,
-                )?;
-            }
-            SaveAction::Archive { id, archived } => saves::set_archived(&root, &id, archived)?,
-            SaveAction::Restore { id } => {
-                saves::restore(&profiles::checked_data_dir(settings)?, &root, &id)?;
-            }
-        }
-        Ok(())
-    })
-    .await
+    run_profile_action(app, move |state| state.change_saves(change)).await
+}
+
+impl AppState {
+    pub fn change_saves(&self, change: SaveAction) -> Result<(), LauncherError> {
+        self.with_settings(
+            !matches!(change, SaveAction::Archive { .. }),
+            move |settings| {
+                let root = profiles::snapshot_root(settings)?;
+                match change {
+                    SaveAction::Backup => {
+                        saves::snapshot(
+                            &profiles::checked_data_dir(settings)?,
+                            &root,
+                            SnapshotKind::Manual,
+                        )?;
+                    }
+                    SaveAction::Archive { id, archived } => {
+                        saves::set_archived(&root, &id, archived)?
+                    }
+                    SaveAction::Restore { id } => {
+                        saves::restore(&profiles::checked_data_dir(settings)?, &root, &id)?;
+                    }
+                }
+                Ok(())
+            },
+        )
+    }
 }
 
 #[tauri::command]
@@ -270,24 +279,26 @@ pub async fn pick_picture(
     let path = path
         .into_path()
         .map_err(|_| LauncherError("Choose a local picture.".into()))?;
-    run_profile_action(app, move |settings| {
-        let picture = picture_url(&path)?;
-        Ok(Some(match kind {
-            PictureKind::Avatar => PickedPicture::Avatar { picture },
-            PictureKind::Background => {
-                let path = path.to_str().ok_or_else(|| {
-                    LauncherError("Choose a picture with a valid file name.".into())
-                })?;
-                *settings = settings::save_patch(
-                    settings,
-                    SettingsPatch {
-                        background: Some(path.into()),
-                        ..Default::default()
-                    },
-                )?;
-                PickedPicture::Background
-            }
-        }))
+    run_profile_action(app, move |state| {
+        state.with_settings(matches!(kind, PictureKind::Avatar), |settings| {
+            let picture = picture_url(&path)?;
+            Ok(Some(match kind {
+                PictureKind::Avatar => PickedPicture::Avatar { picture },
+                PictureKind::Background => {
+                    let path = path.to_str().ok_or_else(|| {
+                        LauncherError("Choose a picture with a valid file name.".into())
+                    })?;
+                    *settings = settings::save_patch(
+                        settings,
+                        SettingsPatch {
+                            background: Some(path.into()),
+                            ..Default::default()
+                        },
+                    )?;
+                    PickedPicture::Background
+                }
+            }))
+        })
     })
     .await
 }

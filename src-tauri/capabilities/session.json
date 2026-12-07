@@ -1,0 +1,6 @@
+{
+  "identifier": "game-session",
+  "description": "Allow the live launcher window to play, stop its own game session and follow the play log.",
+  "windows": ["main"],
+  "permissions": ["allow-play-game", "allow-stop-game", "allow-watch-session"]
+}

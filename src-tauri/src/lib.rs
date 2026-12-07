@@ -3,6 +3,7 @@ pub mod launch;
 pub mod profiles;
 pub mod runtime;
 pub mod saves;
+pub mod session;
 pub mod settings;
 
 use std::path::PathBuf;
@@ -13,11 +14,54 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 pub fn run() {
     let mode = AppMode::from_args(std::env::args_os().skip(1));
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = if mode == AppMode::Live {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+    } else {
+        builder
+    };
+    builder
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
+                && window.state::<AppState>().keep_window()
+            {
+                api.prevent_close();
+                if window.hide().is_ok() {
+                    let window = window.clone();
+                    std::thread::spawn(move || {
+                        while window.state::<AppState>().keep_window() {
+                            if !matches!(window.is_visible(), Ok(false)) {
+                                return;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(250));
+                        }
+                        let hidden = window.clone();
+                        let _ = window.run_on_main_thread(move || {
+                            if matches!(hidden.is_visible(), Ok(false))
+                                && !hidden.state::<AppState>().keep_window()
+                            {
+                                let _ = hidden.close();
+                            }
+                        });
+                    });
+                }
+            }
+        })
         .plugin(tauri_plugin_dialog::init())
         .manage(runtime::RuntimePackages::default())
         .invoke_handler(tauri::generate_handler![
             app::launcher_state,
+            app::session_actions::play_game,
+            app::session_actions::stop_game,
+            app::session_actions::watch_session,
             app::profile_actions::change_profile,
             app::profile_actions::change_saves,
             app::profile_actions::list_save_snapshots,
