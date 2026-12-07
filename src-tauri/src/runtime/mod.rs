@@ -10,6 +10,7 @@ use crate::settings::FolderKind;
 
 use release::{DownloadProgress, ReleaseAsset};
 
+pub mod install;
 pub mod release;
 pub use release::VerifiedPackage;
 
@@ -32,6 +33,8 @@ enum PackageStatus {
     Available,
     Downloading,
     Verified,
+    Installing,
+    Installed,
     Failed,
 }
 
@@ -52,7 +55,7 @@ pub struct PackageState {
 impl PackageState {
     fn require_idle(&self) -> Result<(), LauncherError> {
         match self.status {
-            PackageStatus::Checking | PackageStatus::Downloading => {
+            PackageStatus::Checking | PackageStatus::Downloading | PackageStatus::Installing => {
                 Err("A runtime package operation is already in progress.".into())
             }
             _ => Ok(()),
@@ -212,4 +215,72 @@ pub async fn download_runtime_package(
         Err(error) => state.fail(error),
     }
     Ok(state.clone())
+}
+
+#[tauri::command]
+pub async fn install_runtime_package(
+    handle: tauri::AppHandle,
+    destination: Option<PathBuf>,
+    progress: Channel<install::InstallProgress>,
+) -> Result<crate::app::LauncherState, LauncherError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let app = handle.state::<AppState>();
+        app.require_live()?;
+        let packages = handle.state::<RuntimePackages>();
+        let package = packages.verified_package()?;
+        let runtime = {
+            let mut state = packages.state()?;
+            if state.status != PackageStatus::Verified
+                || !state
+                    .verified
+                    .as_ref()
+                    .is_some_and(|current| Arc::ptr_eq(current, &package))
+            {
+                return Err("Download and verify the CNF package first.".into());
+            }
+            let runtime = match package.kind() {
+                PackageKind::Full => destination.ok_or("Choose a new or empty folder.")?,
+                PackageKind::Update if destination.is_none() => state
+                    .runtime_folder
+                    .clone()
+                    .ok_or("Select a runtime folder first.")?,
+                PackageKind::Update => {
+                    return Err("Updates apply to the selected runtime folder.".into());
+                }
+            };
+            state.status = PackageStatus::Installing;
+            state.error = None;
+            runtime
+        };
+        let mut last_update = Instant::now();
+        let result = app.install_verified(&runtime, &package, |event| {
+            if event.completed == 1
+                || event.completed == event.total
+                || last_update.elapsed() >= Duration::from_millis(100)
+            {
+                last_update = Instant::now();
+                let _ = progress.send(event);
+            }
+        });
+        let mut state = packages.state()?;
+        match &result {
+            Ok(app) => {
+                state.status = PackageStatus::Installed;
+                state.runtime_folder = Some(runtime);
+                state.installed_version.clone_from(&app.runtime_version);
+                state.verified = None;
+            }
+            Err(error) => {
+                state.status = PackageStatus::Verified;
+                state.error = Some(error.0.clone());
+                if error.0.starts_with("Cannot verify the staged CNF package.") {
+                    state.status = PackageStatus::Failed;
+                    state.verified = None;
+                }
+            }
+        }
+        result
+    })
+    .await
+    .map_err(|_| "Cannot finish the runtime installation.")?
 }

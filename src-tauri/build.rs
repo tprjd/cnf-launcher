@@ -21,6 +21,8 @@ fn main() {
             "runtime_package_state",
             "check_runtime_package",
             "download_runtime_package",
+            "pick_runtime_install_folder",
+            "install_runtime_package",
         ]),
     ))
     .expect("cannot build CNF Launcher");

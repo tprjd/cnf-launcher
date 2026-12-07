@@ -2,11 +2,14 @@
 
 import './runtime.css';
 import { Channel, invoke } from '@tauri-apps/api/core';
+import { launcherState, selectFolder } from './bridge.js';
 
 /**
  * @typedef {'full' | 'update'} PackageKind
- * @typedef {'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'verified' | 'failed'} PackageStatus
+ * @typedef {'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'verified' | 'installing' | 'installed' | 'failed'} PackageStatus
  * @typedef {{received: number, total: number}} Progress
+ * @typedef {{phase: string, completed: number, total: number}} InstallProgress
+ * @typedef {import('./bridge.js').LauncherState} LauncherState
  * @typedef {{
  *   tag: string,
  *   name: string,
@@ -40,6 +43,16 @@ let live = false;
 let initialized = false;
 let restoring = true;
 let checkOnFolderChange = false;
+let choosingDestination = false;
+let installError = '';
+/** @type {LauncherState['runtimeOperation']} */
+let runtimeOperation = 'idle';
+/** @type {LauncherState['gameSession']} */
+let gameSession = 'idle';
+/** @type {InstallProgress | null} */
+let installProgress = null;
+/** @type {string | null} */
+let existingFolder = null;
 /** @type {string | null} */
 let runtimeFolder = null;
 
@@ -71,6 +84,8 @@ const notes = element('runtime-notes', HTMLElement);
 const status = element('runtime-status', HTMLElement);
 const meter = element('runtime-progress', HTMLProgressElement);
 const download = element('runtime-download', HTMLButtonElement);
+const install = element('runtime-install', HTMLButtonElement);
+const useExisting = element('runtime-use-existing', HTMLButtonElement);
 const megabytesFormat = new Intl.NumberFormat(undefined, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 });
 
 /** @param {number} bytes */
@@ -79,11 +94,11 @@ function megabytes(bytes) {
 }
 
 function busy() {
-  return restoring || hostBusy();
+  return restoring || choosingDestination || runtimeOperation !== 'idle' || hostBusy();
 }
 
 function hostBusy() {
-  return state.status === 'checking' || state.status === 'downloading';
+  return state.status === 'checking' || state.status === 'downloading' || state.status === 'installing';
 }
 
 function matchesFolder() {
@@ -135,7 +150,27 @@ function progressText() {
   return `Downloaded ${megabytes(progress.received)} of ${megabytes(progress.total)}.`;
 }
 
+/** @param {LauncherState['gameSession']} session */
+export function recoveryMessage(session) {
+  if (session === 'external' || session === 'launcherStarted') {
+    return 'Close the game to let the launcher recover the CNF runtime.';
+  }
+  return 'The launcher must recover the CNF runtime before you can play.';
+}
+
 function statusText() {
+  if (runtimeOperation === 'recoveryRequired') {
+    return recoveryMessage(gameSession);
+  }
+  if (installError) {
+    return installError;
+  }
+  if (runtimeOperation === 'installing' || state.status === 'installing') {
+    if (installProgress?.phase === 'extracting') {
+      return 'Preparing the CNF runtime files…';
+    }
+    return 'Installing the CNF runtime…';
+  }
   switch (state.status) {
     case 'checking':
       return 'Checking for the latest CNF runtime release…';
@@ -146,7 +181,12 @@ function statusText() {
     case 'downloading':
       return progressText();
     case 'verified':
-      return 'The runtime package is verified.';
+      if (gameSession !== 'idle') {
+        return 'Installation is available when the launcher confirms the game is closed.';
+      }
+      return state.kind === 'full' ? 'Choose a new or empty folder for the verified package.' : 'The runtime package is verified.';
+    case 'installed':
+      return state.installedVersion ? `CNF runtime ${state.installedVersion} is installed.` : 'The CNF runtime is installed.';
     case 'failed':
       return state.error ?? 'The runtime package operation failed.';
     default:
@@ -163,24 +203,31 @@ function render() {
   aboutCheck.disabled = check.disabled;
   full.disabled = check.disabled;
   details.hidden = !applicable || state.status === 'idle' || state.status === 'current';
-  if (applicable) {
+  if (applicable || runtimeOperation !== 'idle') {
     cardStatus.textContent = statusText();
   } else {
     cardStatus.textContent = 'The CNF runtime folder changed.';
   }
-  title.textContent = state.kind === 'full' ? 'Download CNF runtime' : 'CNF runtime update';
+  title.textContent = state.kind === 'full' ? 'Install CNF runtime' : 'CNF runtime update';
   version.textContent = release ? `${release.tag} · ${release.name} · ${megabytes(release.size)}` : '';
   renderNotes(release);
   download.hidden = !release || !['available', 'failed', 'downloading'].includes(state.status);
   download.disabled = busy();
+  install.hidden = !release || !['verified', 'installing'].includes(state.status);
+  install.textContent = existingFolder ? 'Choose another folder' : state.kind === 'full' ? 'Choose install folder' : 'Install update';
+  install.disabled = busy() || gameSession !== 'idle';
+  useExisting.hidden = !existingFolder || install.hidden;
+  useExisting.disabled = install.disabled;
   updateProgress();
 }
 
 function updateProgress() {
-  meter.hidden = state.status !== 'downloading';
-  if (state.progress && !meter.hidden) {
-    meter.max = state.progress.total;
-    meter.value = state.progress.received;
+  const applying = state.status === 'installing' || runtimeOperation === 'installing';
+  const progress = applying ? installProgress : state.progress && { completed: state.progress.received, total: state.progress.total };
+  meter.hidden = !applying && state.status !== 'downloading';
+  if (!meter.hidden && progress && progress.total > 0) {
+    meter.max = progress.total;
+    meter.value = progress.completed;
   } else {
     meter.removeAttribute('value');
   }
@@ -209,6 +256,8 @@ async function checkPackage(kind, manual) {
   if (!live || busy()) {
     return;
   }
+  existingFolder = null;
+  installError = '';
   state = { ...empty, kind, runtimeFolder: kind === 'update' ? runtimeFolder : null, status: 'checking' };
   render();
   if (manual) {
@@ -250,18 +299,22 @@ async function restoreHostState() {
 }
 
 /**
- * @param {'live' | 'preview'} mode
- * @param {string | null} folder
+ * @param {LauncherState} launcher
  */
-export function setRuntimeContext(mode, folder) {
-  live = mode === 'live';
+export function setRuntimeContext(launcher) {
+  live = launcher.mode === 'live';
+  const folder = launcher.runtimeReady ? launcher.runtimeFolder : null;
   const changed = folder !== runtimeFolder;
   runtimeFolder = folder;
+  runtimeOperation = launcher.runtimeOperation;
+  gameSession = launcher.gameSession;
   render();
   if (!live) {
     return;
   }
-  if (changed) {
+  if (changed && !(state.status === 'installed' && state.runtimeFolder === folder)) {
+    existingFolder = null;
+    installError = '';
     checkOnFolderChange = Boolean(folder);
     dialog.close();
   }
@@ -281,6 +334,7 @@ download.addEventListener('click', async () => {
   if (!state.release || !matchesFolder() || busy()) {
     return;
   }
+  installError = '';
   state = { ...state, status: 'downloading', error: null, progress: { received: 0, total: state.release.size } };
   render();
   /** @type {Channel<Progress>} */
@@ -300,3 +354,77 @@ download.addEventListener('click', async () => {
   render();
   checkPendingFolder();
 });
+
+/**
+ * @param {{
+ *   runAction: (action: () => Promise<void>) => Promise<void>,
+ *   setState: (next: LauncherState) => void,
+ * }} controls
+ */
+export function setupRuntimeInstall({ runAction, setState }) {
+  install.addEventListener('click', () =>
+    runAction(async () => {
+      if (!live || busy() || gameSession !== 'idle' || state.status !== 'verified' || !matchesFolder()) {
+        return;
+      }
+      let destination = null;
+      if (state.kind === 'full') {
+        choosingDestination = true;
+        render();
+        try {
+          destination = await invoke('pick_runtime_install_folder');
+        } finally {
+          choosingDestination = false;
+          render();
+        }
+        if (!destination) {
+          return;
+        }
+      }
+      existingFolder = null;
+      installError = '';
+      installProgress = null;
+      state = { ...state, status: 'installing' };
+      render();
+      /** @type {Channel<InstallProgress>} */
+      const progress = new Channel((update) => {
+        if (state.status === 'installing') {
+          installProgress = update;
+          cardStatus.textContent = statusText();
+          updateProgress();
+        }
+      });
+      try {
+        /** @type {LauncherState} */
+        const next = await invoke('install_runtime_package', { destination, progress });
+        state = { ...state, status: 'installed', runtimeFolder: next.runtimeFolder, installedVersion: next.runtimeVersion };
+        setState(next);
+      } catch (error) {
+        installError = error instanceof Error ? error.message : String(error);
+        if (destination && installError === 'This folder already contains a CNF runtime.') {
+          existingFolder = destination;
+        }
+        try {
+          state = await invoke('runtime_package_state');
+        } catch (refreshError) {
+          showFailure(refreshError);
+        }
+        setState(await launcherState());
+      } finally {
+        installProgress = null;
+        render();
+      }
+    }),
+  );
+  useExisting.addEventListener('click', () =>
+    runAction(async () => {
+      if (!existingFolder || !live || busy() || gameSession !== 'idle') {
+        return;
+      }
+      setState(await selectFolder('runtime', existingFolder));
+      existingFolder = null;
+      installError = '';
+      dialog.close();
+    }),
+  );
+}
