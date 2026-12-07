@@ -64,6 +64,31 @@ If the installation uses a custom path, use that path in the second command. To 
 
 Use the [Windows smoke matrix](tests/windows-smoke.md) before release. Follow the [distribution instructions](NOTICE.md#distributing-a-windows-build) to prepare the installer and matching source.
 
+## Build a release with GitHub Actions
+
+Open **Actions → Windows release → Run workflow** and select a branch or tag. The **Build Windows x64 installer** job uses a clean checkout on a Windows Server 2022 x64 runner. It checks the renderer, runs the Edge and Rust tests, and builds the per-user NSIS installer. The hosted build uses the CSS Play background.
+
+Download `cnf-launcher-windows-x64-<attempt>` from the workflow run. Extract the artifact to get the installer, the source ZIP for its full Git commit, the project license and notices, third-party notices, Windows test results, and `SHA256SUMS.txt`. To verify all six file hashes in PowerShell, run this command in the extracted directory.
+
+```powershell
+Get-Content SHA256SUMS.txt | ForEach-Object {
+    $expected, $file = $_ -split '  ', 2
+    if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
+        throw "SHA-256 mismatch for $file"
+    }
+}
+```
+
+For a release, set the same version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, and update `src-tauri/Cargo.lock`. Push a tag with `v` followed by that version, for example `v0.1.0`. After the build passes, **Create draft release** verifies the checksums and tag commit and attaches the files to a draft. The manual workflow produces a test artifact only.
+
+Before you publish the draft, run the [Windows smoke matrix](tests/windows-smoke.md) against that installer. Attach the manual test results with the commit ID, installer SHA-256, machine details, and any checks still open. Keep the matching source and notices attached when you publish.
+
+To package a local build, use a clean checkout, Python 3.12, and 7-Zip with `7z.exe` on `PATH`. After the Windows x64 build and checks, run the following command with the path to your actual test results and a new output directory. The script reads installed dependency licenses and downloads the missing license texts and matching WebView2 SDK. Review the installer component versions in `tools/release_notices.py` when you update Tauri.
+
+```powershell
+py -3.12 -B tools/package_release.py --results ../windows-results.md --output target/release-assets
+```
+
 ## PowerShell checks
 
 Use four spaces for indentation. For scripts under `tools/`, run PSScriptAnalyzer 1.25.0 with the project settings.

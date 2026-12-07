@@ -1,0 +1,136 @@
+name: Windows release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows x64 installer
+    if: github.event_name == 'workflow_dispatch' || !github.event.deleted
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Check release source
+        id: source
+        run: |
+          $commit = git rev-parse HEAD
+          if (git status --porcelain) { throw 'Expected a clean checkout' }
+          if (Test-Path target/browser-preview/play-background.webp) { throw 'Unexpected local Play background' }
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+            if ($env:GITHUB_REF_NAME -cne "v$version") { throw "Expected tag v$version" }
+          }
+          "commit=$commit" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Verify build tools
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $versions = (Get-Content package.json -Raw | ConvertFrom-Json).engines
+          if ((node --version) -cne "v$($versions.node)" -or (npm --version) -cne $versions.npm) {
+            throw 'The Node.js or npm version differs from package.json'
+          }
+          rustup show active-toolchain
+          rustup target add x86_64-pc-windows-msvc
+          py -3.12 --version
+          "$env:ProgramFiles\7-Zip" >> $env:GITHUB_PATH
+
+      - name: Install renderer dependencies
+        run: npm ci
+
+      - name: Check and build the renderer
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm run format:check
+          npm run lint
+          npm run check
+          npm run build
+          npm run test:ui -- --workers=1
+
+      - name: Check and test the Rust host
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+          cargo clippy --manifest-path src-tauri/Cargo.toml --locked --workspace --all-targets -- -D warnings
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --workspace
+
+      - name: Build the NSIS installer
+        run: npm run tauri build -- --ci --target x86_64-pc-windows-msvc --bundles nsis -- --locked
+
+      - name: Verify and package release files
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $results = Join-Path $env:RUNNER_TEMP 'windows-results.md'
+          @"
+          # Windows build results
+
+          Source commit $(git rev-parse HEAD) on $env:GITHUB_REF.
+          Build log $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID/attempts/$env:GITHUB_RUN_ATTEMPT.
+          Runner image $env:ImageOS $env:ImageVersion. Windows $([Environment]::OSVersion.Version).
+          Node.js $(node -v), npm $(npm -v), $(rustc --version), $(cargo --version), $(npm exec -- tauri --version).
+
+          npm ci, formatting, ESLint, TypeScript, renderer build, and the Edge Playwright suite passed.
+          Rust formatting, Clippy, workspace tests, and the Windows x64 NSIS build passed.
+          Packaging checked the installer payload architecture, embedded project notices, source ZIP, and dependency notices.
+          The installer uses the CSS Play background. File hashes are in SHA256SUMS.txt.
+
+          Clean-machine install, upgrade, uninstall, WebView2 bootstrap, real game, and physical hardware checks require the Windows smoke matrix in tests/windows-smoke.md.
+          "@ | Set-Content -LiteralPath $results -Encoding utf8NoBOM
+          py -3.12 -B tools/package_release.py --results $results --output target/release-assets
+
+      - name: Upload verified release files
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cnf-launcher-windows-x64-${{ github.run_attempt }}
+          path: target/release-assets/
+          if-no-files-found: error
+          compression-level: 0
+
+  draft:
+    name: Create draft release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: assets
+          merge-multiple: true
+
+      - name: Check hashes and create draft
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          sha256sum --strict --check SHA256SUMS.txt
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF" --jq .sha)" = "$BUILD_COMMIT"
+          gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --title "CNF Launcher $GITHUB_REF_NAME" --notes-file windows-results.md
