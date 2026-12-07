@@ -5,7 +5,7 @@ use tauri::{State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use super::{AppMode, AppState, LauncherState, RuntimeOperation};
-use crate::runtime::install::{self, InstallProgress};
+use crate::runtime::install::{self, InstallError, InstallProgress};
 use crate::runtime::{PackageKind, VerifiedPackage};
 use crate::settings::{self, LauncherError, SettingsPatch};
 
@@ -60,7 +60,7 @@ impl AppState {
         runtime: &Path,
         package: &VerifiedPackage,
         progress: impl FnMut(InstallProgress),
-    ) -> Result<LauncherState, LauncherError> {
+    ) -> Result<LauncherState, InstallError> {
         self.with_idle_runtime(runtime, |sessions| {
             let previous = {
                 let settings = self.settings_guard()?;
@@ -88,9 +88,9 @@ impl AppState {
             } else {
                 selected.refresh_runtime()?;
             }
-            Ok(())
+            Ok::<(), InstallError>(())
         })?;
-        self.launcher_state()
+        self.launcher_state().map_err(Into::into)
     }
 }
 

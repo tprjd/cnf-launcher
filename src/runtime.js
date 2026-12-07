@@ -400,8 +400,8 @@ export function setupRuntimeInstall({ runAction, setState }) {
         state = { ...state, status: 'installed', runtimeFolder: next.runtimeFolder, installedVersion: next.runtimeVersion };
         setState(next);
       } catch (error) {
-        installError = error instanceof Error ? error.message : String(error);
-        if (destination && installError === 'This folder already contains a CNF runtime.') {
+        installError = error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error);
+        if (destination && error && typeof error === 'object' && 'code' in error && error.code === 'existingRuntime') {
           existingFolder = destination;
         }
         try {

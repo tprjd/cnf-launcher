@@ -7,9 +7,9 @@ import { applyGraphicsChoice, configureNvidiaProfile, controllerConnected, readH
 /** @typedef {import('./bridge.js').GraphicsChoice} GraphicsChoice */
 
 const graphicsMessages = {
-  recommended: 'Recommended setup applied. Series S at 60 FPS with a 2500 MiB texture budget.',
-  lightest: 'Lightest setup applied. Series S at 30 FPS with a 1500 MiB texture budget.',
-  bestPicture: 'Best picture setup applied. Series X at 60 FPS with the default texture budget.',
+  recommended: 'Recommended setup applied.',
+  lightest: 'Lightest setup applied.',
+  bestPicture: 'Best picture setup applied.',
   optimize: 'Graphics optimized. Reset settings can restore your previous graphics settings.',
   previous: 'Previous graphics settings restored.',
   defaults: 'CNF defaults applied for this PC.',
@@ -158,8 +158,15 @@ export function setupHardware({ element, getState, setState, runAction, showStat
   /** @param {GraphicsChoice} choice */
   function applyGraphics(choice) {
     return runAction(async () => {
-      setState(await applyGraphicsChoice(choice));
-      showStatus(graphicsMessages[choice]);
+      const next = await applyGraphicsChoice(choice);
+      setState(next);
+      let message = graphicsMessages[choice];
+      if (choice === 'recommended' || choice === 'lightest' || choice === 'bestPicture') {
+        const { profile, frameRate, streamBudget } = next.settings;
+        const budget = streamBudget === 'default' ? 'the default texture budget' : `a ${streamBudget} MiB texture budget`;
+        message += ` Series ${profile.toUpperCase()} at ${frameRate} FPS with ${budget}.`;
+      }
+      showStatus(message);
     });
   }
 

@@ -20,12 +20,12 @@ impl AppState {
         })
     }
 
-    pub fn with_idle_runtime<T>(
+    pub fn with_idle_runtime<T, E: From<LauncherError>>(
         &self,
         runtime: &Path,
-        action: impl FnOnce(&SessionManager) -> Result<T, LauncherError>,
-    ) -> Result<T, LauncherError> {
-        self.require_live()?;
+        action: impl FnOnce(&SessionManager) -> Result<T, E>,
+    ) -> Result<T, E> {
+        self.require_live().map_err(LauncherError::from)?;
         let _operation = self.operation_guard()?;
         self.sessions.require_idle(runtime)?;
         action(&self.sessions)
@@ -83,7 +83,7 @@ impl AppState {
     }
 
     fn launch_selected(&self) -> Result<(), LauncherError> {
-        let settings = self.settings_guard()?.clone();
+        let settings = self.current_launch_settings()?;
         let plan = launch::plan(&settings, crate::hardware::controller_connected())?;
         self.require_recovered(&plan.cwd)?;
         self.sessions.require_idle(&plan.cwd)?;

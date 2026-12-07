@@ -151,3 +151,28 @@ impl Read for BrokenConnection {
         ))
     }
 }
+
+#[test]
+fn accepts_transferred_repo_and_rejects_unrelated_package_origins() {
+    let canonical = include_str!("../../tests/fixtures/runtime-release-v1.2.3.json");
+    for kind in [PackageKind::Full, PackageKind::Update] {
+        let asset = release::select(canonical, kind).unwrap();
+        assert_eq!(asset.release_id(), 471811611);
+        assert_eq!(
+            asset.id(),
+            if kind == PackageKind::Full {
+                843863390
+            } else {
+                843863411
+            }
+        );
+        for origin in [
+            "http://github.com/larpcity/larp",
+            "https://github.com/larpcity/other",
+            "https://example.test/larpcity/larp",
+        ] {
+            let metadata = canonical.replace("https://github.com/larpcity/larp", origin);
+            assert!(release::select(&metadata, kind).is_err());
+        }
+    }
+}

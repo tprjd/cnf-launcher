@@ -28,6 +28,37 @@ impl From<zip::result::ZipError> for LauncherError {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InstallErrorCode {
+    ExistingRuntime,
+    UnverifiedArchive,
+    Other,
+}
+
+#[derive(Debug, Serialize)]
+pub struct InstallError {
+    pub code: InstallErrorCode,
+    pub message: String,
+}
+
+impl std::fmt::Display for InstallError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for InstallError {}
+
+impl<E: Into<LauncherError>> From<E> for InstallError {
+    fn from(error: E) -> Self {
+        Self {
+            code: InstallErrorCode::Other,
+            message: error.into().0,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Serialize)]
 pub struct InstallProgress {
     pub phase: &'static str,
@@ -72,13 +103,10 @@ struct Payload {
 }
 
 fn unpack(
-    package: &VerifiedPackage,
+    verified: File,
     stage: &Path,
     progress: &mut impl FnMut(InstallProgress),
 ) -> Result<Payload, LauncherError> {
-    let verified = package
-        .open_verified()
-        .map_err(|error| LauncherError(format!("Cannot verify the staged CNF package. {error}")))?;
     let mut zip = ZipArchive::new(verified)?;
     zip.validate_header_consistency()?;
 
@@ -147,11 +175,14 @@ fn unpack(
     Ok(payload)
 }
 
-fn full_destination(runtime: &Path) -> Result<bool, LauncherError> {
+fn full_destination(runtime: &Path) -> Result<bool, InstallError> {
     let exists = check_directory(runtime)?;
     if exists && fs::read_dir(runtime)?.next().transpose()?.is_some() {
         if FolderKind::Runtime.is_valid(runtime) {
-            return Err("This folder already contains a CNF runtime.".into());
+            return Err(InstallError {
+                code: InstallErrorCode::ExistingRuntime,
+                message: "This folder already contains a CNF runtime.".into(),
+            });
         }
         return Err("Choose a new or empty folder for the full CNF runtime.".into());
     }
@@ -162,7 +193,7 @@ pub fn apply(
     runtime: &Path,
     package: &VerifiedPackage,
     sessions: &SessionManager,
-) -> Result<(), LauncherError> {
+) -> Result<(), InstallError> {
     apply_with_progress(runtime, package, sessions, |_| {})
 }
 
@@ -171,7 +202,7 @@ pub fn apply_with_progress(
     package: &VerifiedPackage,
     sessions: &SessionManager,
     mut progress: impl FnMut(InstallProgress),
-) -> Result<(), LauncherError> {
+) -> Result<(), InstallError> {
     apply_checked(runtime, package, sessions, None, &mut progress)
 }
 
@@ -181,7 +212,7 @@ pub(crate) fn apply_checked(
     sessions: &SessionManager,
     selected: Option<&Path>,
     mut progress: impl FnMut(InstallProgress),
-) -> Result<(), LauncherError> {
+) -> Result<(), InstallError> {
     use std::path::Component;
     #[cfg(windows)]
     if !matches!(runtime.components().next(), Some(Component::Prefix(prefix))
@@ -221,13 +252,17 @@ pub(crate) fn apply_checked(
     let work = tempdir_in(parent)?;
     let stage = work.path().join("payload");
     fs::create_dir(&stage)?;
-    let payload = unpack(package, &stage, &mut progress)?;
+    let verified = package.open_verified().map_err(|error| InstallError {
+        code: InstallErrorCode::UnverifiedArchive,
+        message: format!("Cannot verify the staged CNF package. {error}"),
+    })?;
+    let payload = unpack(verified, &stage, &mut progress)?;
     let build = runtime_version(&stage).ok_or("The package has no valid BUILD.txt.")?;
     if super::release::version(&build) != super::release::version(package.asset().tag()) {
         return Err("The package build does not match the verified release.".into());
     }
     if package.kind() == PackageKind::Update {
-        return update(runtime, work, payload, &build, sessions, &mut progress);
+        return update(runtime, work, payload, &build, sessions, &mut progress).map_err(Into::into);
     }
     FolderKind::Runtime.validate(&stage)?;
     sessions.require_idle(runtime)?;

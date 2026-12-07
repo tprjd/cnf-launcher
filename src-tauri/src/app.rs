@@ -53,6 +53,8 @@ pub struct LauncherState {
     pub game_ready: bool,
     pub runtime_ready: bool,
     pub runtime_version: Option<String>,
+    pub profile_data_status: DirectoryStatus,
+    pub runtime_cache_status: DirectoryStatus,
     pub settings: Settings,
     pub has_previous_graphics: bool,
     pub game_session: SessionStatus,
@@ -68,6 +70,24 @@ pub enum RuntimeOperation {
     Idle,
     Installing,
     RecoveryRequired,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DirectoryStatus {
+    Present,
+    Missing,
+    Unavailable,
+}
+
+impl DirectoryStatus {
+    fn inspect(path: Option<&Path>) -> Self {
+        match path.map(crate::profiles::check_directory) {
+            Some(Ok(true)) => Self::Present,
+            Some(Ok(false)) => Self::Missing,
+            _ => Self::Unavailable,
+        }
+    }
 }
 
 pub struct AppState {
@@ -125,8 +145,19 @@ impl AppState {
             .map_err(|_| LauncherError("Cannot read launcher settings.".into()))
     }
 
+    fn current_launch_settings(&self) -> Result<Settings, LauncherError> {
+        let mut settings = self.settings_guard()?.clone();
+        let selected_game = settings.game_folder.clone();
+        settings.refresh_runtime()?;
+        // Preview only uses the game folder the player selected.
+        if self.mode == AppMode::Preview {
+            settings.game_folder = selected_game;
+        }
+        Ok(settings)
+    }
+
     pub fn launcher_state(&self) -> Result<LauncherState, LauncherError> {
-        let settings = self.settings_guard()?;
+        let settings = self.current_launch_settings()?;
         let game_ready = settings
             .game_folder
             .as_deref()
@@ -139,6 +170,14 @@ impl AppState {
             .ok()
             .map(|plan| plan.display());
 
+        let runtime = settings.runtime_folder.as_deref().filter(|_| runtime_ready);
+        let profile_data_status = DirectoryStatus::inspect(
+            runtime
+                .map(|_| crate::profiles::data_dir(&settings))
+                .as_deref(),
+        );
+        let runtime_cache_status =
+            DirectoryStatus::inspect(runtime.map(|path| path.join("cache")).as_deref());
         let (game_session, session_id, session_error) =
             self.session_status(settings.runtime_folder.as_deref());
         Ok(LauncherState {
@@ -148,13 +187,15 @@ impl AppState {
             game_ready,
             runtime_ready,
             runtime_version: settings.runtime_version.clone().filter(|_| runtime_ready),
-            settings: settings.clone(),
+            profile_data_status,
+            runtime_cache_status,
             has_previous_graphics: settings::has_previous_graphics(&settings),
             game_session,
             session_id,
             session_error,
             runtime_operation: self.runtime_operation(settings.runtime_folder.as_deref()),
             launch_command,
+            settings,
         })
     }
 

@@ -27,6 +27,7 @@ const settingsFields = [
 
 const runtimeFields = new Set(['frameRate', 'streamBudget', 'kbEnabled']);
 let busy = false;
+let sessionRevision = 0;
 const hardware = setupHardware({
   element,
   getState: () => state,
@@ -85,6 +86,9 @@ function showPage() {
   element('scroll').scrollTop = 0;
   startOptions?.removeAttribute('open');
   profiles.close();
+  if (state && page === 'settings') {
+    void refreshLaunchCommand().catch(showError);
+  }
 }
 
 /** @param {string} message */
@@ -110,7 +114,17 @@ function render() {
   renderSession();
   element('settings-where').textContent = preview ? 'Read-only settings.' : '';
   element('settings-where').hidden = !preview;
-  element('runtime-version').textContent = state.runtimeReady ? (state.runtimeVersion ?? 'Unknown version') : 'Choose the CNF folder.';
+  element('runtime-version').textContent = state.runtimeReady ? (state.runtimeVersion ?? 'Unknown version') : 'Choose the runtime folder.';
+
+  const directoryLabels = {
+    present: 'Folder found.',
+    missing: 'The launcher creates this folder at first start.',
+    unavailable: 'Cannot inspect this folder.',
+  };
+  element('profile-data-status').textContent = state.runtimeReady ? directoryLabels[state.profileDataStatus] : 'Choose the runtime folder.';
+  element('runtime-cache-status').textContent = state.runtimeReady
+    ? directoryLabels[state.runtimeCacheStatus]
+    : 'Choose the runtime folder.';
 
   for (const label of document.querySelectorAll('[data-folder-label]')) {
     const isGame = label.getAttribute('data-folder-label') === 'game';
@@ -133,7 +147,7 @@ function render() {
       field.value = String(value);
     }
   }
-  element('cmd').textContent = state.launchCommand ?? 'Choose a game folder and CNF folder to see the command.';
+  element('cmd').textContent = state.launchCommand ?? 'Choose a game folder and runtime folder to see the command.';
   for (const button of copyButtons) {
     button.toggleAttribute('disabled', !state.launchCommand);
   }
@@ -182,7 +196,7 @@ function renderSession() {
         ? 'You can close the launcher while the game runs.'
         : state.launchCommand
           ? ''
-          : 'Choose the game folder and CNF folder.');
+          : 'Choose the game folder and runtime folder.');
   if (recovering) {
     element('play-help').textContent = recoveryMessage(state.gameSession);
   } else if (installing) {
@@ -322,13 +336,36 @@ for (const [id, key] of settingsFields) {
     });
   });
 }
+async function refreshLaunchCommand() {
+  const current = state;
+  const revision = sessionRevision;
+  const next = await launcherState();
+  if (state !== current || sessionRevision !== revision) {
+    return null;
+  }
+  state = next;
+  render();
+  refreshControls();
+  return next.launchCommand;
+}
+
 for (const button of copyButtons) {
   button.addEventListener('click', async () => {
     if (!state?.launchCommand) {
       return;
     }
+    let command;
     try {
-      await navigator.clipboard.writeText(state.launchCommand);
+      command = await refreshLaunchCommand();
+    } catch (error) {
+      showError(error);
+      return;
+    }
+    if (!command) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(command);
       showStatus('Command copied.');
     } catch {
       location.hash = 'settings';
@@ -384,8 +421,6 @@ window.addEventListener('keydown', (event) => {
 });
 showPage();
 
-let sessionRevision = 0;
-
 try {
   state = await launcherState();
   render();
@@ -402,8 +437,11 @@ try {
       if (!sameFolder && !operationFinished) {
         return;
       }
-      const revision = ++sessionRevision;
-      const changed = operationChanged || current.gameSession !== view.gameSession || current.sessionError !== view.error;
+      const changed =
+        operationChanged ||
+        current.gameSession !== view.gameSession ||
+        current.sessionId !== view.sessionId ||
+        current.sessionError !== view.error;
       if (sameFolder) {
         current.gameSession = view.gameSession;
         current.sessionId = view.sessionId;
@@ -415,6 +453,15 @@ try {
           log.scrollTop = log.scrollHeight;
         }
       }
+      if (!changed) {
+        return;
+      }
+      const revision = ++sessionRevision;
+      current.runtimeOperation = view.runtimeOperation;
+      setRuntimeContext(current);
+      renderSession();
+      profiles.render(current);
+      refreshControls();
       if (operationFinished) {
         try {
           const next = await launcherState();
@@ -426,13 +473,6 @@ try {
         } catch (error) {
           showError(error);
         }
-        return;
-      }
-      if (changed) {
-        state.runtimeOperation = view.runtimeOperation;
-        setRuntimeContext(state);
-        renderSession();
-        refreshControls();
       }
     });
   }

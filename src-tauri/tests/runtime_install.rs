@@ -46,11 +46,10 @@ fn full_install_checks_destination() {
         install::apply(&runtime, &package, &sessions).unwrap();
         assert_eq!(fs::read(runtime.join("bin/larp.exe")).unwrap(), b"fixture");
         assert_eq!(fs::read(runtime.join("BUILD.txt")).unwrap(), b"CNF v2.0.0");
-        assert!(
-            install::apply(&runtime, &package, &sessions)
-                .unwrap_err()
-                .0
-                .contains("already contains a CNF runtime")
+        let error = install::apply(&runtime, &package, &sessions).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(error).unwrap()["code"],
+            "existingRuntime"
         );
     }
     let runtime = temp.path().join("unrelated");
@@ -209,7 +208,7 @@ fn external_session_defers_recovery() {
     });
     let mut child = child.unwrap();
     let result = std::panic::catch_unwind(|| {
-        assert!(fail.err().unwrap().0.contains("game session"));
+        assert!(fail.err().unwrap().message.contains("game session"));
         assert!(!runtime.join("new").exists());
         assert_eq!(fs::read(runtime.join("BUILD.txt")).unwrap(), b"CNF v2.0.0");
         let reopened = AppState::with_app_data(AppMode::Live, &app_dir).unwrap();
@@ -282,12 +281,10 @@ fn full_install_rechecks_empty_folder_and_verified_bytes() {
     bytes[0] ^= 0xff;
     fs::write(verified.path(), bytes).unwrap();
     let new = temp.path().join("new");
-    assert!(
-        install::apply(&new, &verified, &SessionManager::default())
-            .unwrap_err()
-            .0
-            .contains("SHA-256")
-    );
+    let error = install::apply(&new, &verified, &SessionManager::default()).unwrap_err();
+    let failure = serde_json::to_value(error).unwrap();
+    assert_eq!(failure["code"], "unverifiedArchive");
+    assert!(failure["message"].as_str().unwrap().contains("SHA-256"));
     assert!(!new.exists());
 }
 

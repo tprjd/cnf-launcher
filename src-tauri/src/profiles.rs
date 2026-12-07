@@ -70,13 +70,25 @@ pub(crate) fn create(settings: &Settings, name: &str) -> Result<SettingsPatch, L
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("-");
-    let id = if slug.is_empty() {
+    let base: String = if slug.is_empty() {
         "profile".into()
     } else {
         slug
     };
-    if !valid_id(&id) || settings.profiles.iter().any(|profile| profile.id == id) {
+    if !valid_id(&base) || settings.profiles.iter().any(|profile| profile.id == base) {
         return Err(LauncherError("Choose a different profile name.".into()));
+    }
+    let mut id = base.clone();
+    if settings.runtime_folder.is_some() {
+        let runtime = runtime(settings)?;
+        let mut suffix = 2;
+        while settings.profiles.iter().any(|profile| profile.id == id)
+            || check_directory(&runtime.join("save-snapshots").join(&id))?
+            || check_directory(&data_path(&runtime, &id))?
+        {
+            id = format!("{base}-{suffix}");
+            suffix += 1;
+        }
     }
     let mut profiles = settings.profiles.clone();
     profiles.push(PlayerProfile {

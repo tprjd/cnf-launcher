@@ -14,7 +14,8 @@ pub use crate::settings::runtime_version as installed_version;
 
 use super::{LauncherError, PackageKind};
 
-const LATEST_URL: &str = "https://api.github.com/repos/gamingwithhomie/larp/releases/latest";
+// GitHub keeps this repository ID when the runtime moves to a new owner.
+const LATEST_URL: &str = "https://api.github.com/repositories/1484590534/releases/latest";
 static VERSION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"([0-9]+)\.([0-9]+)\.([0-9]+)").unwrap());
 static HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^#{2,4}\s+(.+)").unwrap());
@@ -215,9 +216,15 @@ pub fn select(metadata: &str, kind: PackageKind) -> Result<ReleaseAsset, Launche
         .filter(|url| {
             url.scheme() == "https"
                 && url.host_str() == Some("github.com")
-                && url
-                    .path()
-                    .starts_with("/gamingwithhomie/larp/releases/download/")
+                && url.port().is_none()
+                && url.username().is_empty()
+                && url.password().is_none()
+                && [
+                    "/larpcity/larp/releases/download/",
+                    "/gamingwithhomie/larp/releases/download/",
+                ]
+                .iter()
+                .any(|prefix| url.path().starts_with(prefix))
         })
         .ok_or("The release does not provide a valid package download address.")?;
 
