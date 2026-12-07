@@ -232,6 +232,40 @@
                 </button>
               </div>
             </aside>
+            <aside
+              class="setupcard runtime-card"
+              id="runtime-card"
+              aria-labelledby="runtime-card-title"
+              hidden
+            >
+              <h2
+                class="label"
+                id="runtime-card-title"
+              >
+                CNF runtime packages
+              </h2>
+              <p
+                id="runtime-card-status"
+                role="status"
+              ></p>
+              <div class="row">
+                <button
+                  class="btn"
+                  type="button"
+                  id="runtime-check"
+                >
+                  Check for updates
+                </button>
+                <button
+                  class="btn light"
+                  type="button"
+                  id="runtime-details"
+                  hidden
+                >
+                  View package
+                </button>
+              </div>
+            </aside>
           </section>
 
           <section
@@ -591,6 +625,54 @@ Choose a game folder and CNF folder to see the command.</pre>
         </div>
       </main>
     </div>
+    <dialog
+      class="runtime-dialog"
+      id="runtime-dialog"
+      aria-labelledby="runtime-dialog-title"
+    >
+      <header>
+        <h2 id="runtime-dialog-title">CNF runtime update</h2>
+        <p id="runtime-version"></p>
+      </header>
+      <p
+        class="runtime-cache"
+        id="runtime-cache"
+        hidden
+      ></p>
+      <div
+        id="runtime-notes"
+        class="runtime-notes"
+        hidden
+      ></div>
+      <progress
+        id="runtime-progress"
+        aria-label="Download progress"
+        hidden
+      ></progress>
+      <p
+        id="runtime-status"
+        role="status"
+      ></p>
+      <form
+        method="dialog"
+        class="runtime-actions"
+      >
+        <button
+          class="btn quiet"
+          autofocus
+        >
+          Later
+        </button>
+        <button
+          class="btn light"
+          type="button"
+          id="runtime-download"
+          hidden
+        >
+          Download &amp; Verify
+        </button>
+      </form>
+    </dialog>
     <script
       type="module"
       src="/src/ui.js"

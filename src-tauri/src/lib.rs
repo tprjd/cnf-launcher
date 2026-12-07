@@ -1,5 +1,6 @@
 pub mod app;
 pub mod launch;
+pub mod runtime;
 
 use app::{AppMode, AppState};
 use tauri::{WebviewUrl, WebviewWindowBuilder};
@@ -10,9 +11,13 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new(mode))
+        .manage(runtime::RuntimePackages::default())
         .invoke_handler(tauri::generate_handler![
             app::launcher_state,
-            app::browse_folder
+            app::browse_folder,
+            runtime::runtime_package_state,
+            runtime::check_runtime_package,
+            runtime::download_runtime_package
         ])
         .setup(move |app| {
             let (label, title) = match mode {
